@@ -45,7 +45,7 @@ bot = Client(
 
 API_ID    = os.environ.get("API_ID", "25773625")
 API_HASH  = os.environ.get("API_HASH", "137dc2742789fc81191a9bf7a25ff922")
-BOT_TOKEN = os.environ.get("BOT_TOKEN", "7781401216:AAF48vIbVZ3yxtD-Z_8oxItd4K-xgrGPmt4") 
+BOT_TOKEN = os.environ.get("BOT_TOKEN", "7735038238:AAHs67olH_Ui5Txa3CQlNisUQffyLVlZs1M") 
 
 # Define aiohttp routes
 routes = web.RouteTableDef()
