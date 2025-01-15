@@ -1177,7 +1177,7 @@ async def moni_handler(client: Client, m: Message):
 
     try:
         # Assuming links is a list of lists and you want to process the second element of each sublist
-        for i in range(count - 1, len(links))
+        for i in range(count - 1, len(links)):
 
             # Define 'name' before using it
             name1 = links[i][0].replace("\t", "").replace(":", "").replace("/", "").replace("+", "").replace("#", "").replace("|", "").replace("@", "").replace("*", "").replace(".", "").replace("https", "").replace("http", "").strip()
