@@ -25,6 +25,7 @@ from subprocess import getstatusoutput
 from pytube import YouTube
 from aiohttp import web
 from core import *
+from core import download_and_decrypt_video
 from urllib.parse import urlparse, parse_qs
 from bs4 import BeautifulSoup
 
