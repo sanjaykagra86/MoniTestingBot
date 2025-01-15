@@ -1187,12 +1187,22 @@ async def moni_handler(client: Client, m: Message):
                .replace("youtube.com/embed/", "youtube.com/watch?v=")
             
             url = "https://" + V
+
+            # Handle encrypted video URLs
+            if "encrypted" in url:
+                decrypted_video = await download_and_decrypt_video(url, name)
+                if decrypted_video:
+                    await send_vid(bot, m, "Video Decrypted", decrypted_video, "no", name, prog)
+                    count += 1
+                    os.remove(decrypted_video)  # Clean up decrypted video
+                else:
+                    await m.reply_text(f"Decryption failed for {name}") 
             
-            if "acecwply" in url:
+            elif "acecwply" in url:
                 cmd = f'yt-dlp -o "{name}.%(ext)s" -f "bestvideo[height<={raw_text2}]+bestaudio" --hls-prefer-ffmpeg --no-keep-video --remux-video mkv --no-warning "{url}"'
                 
 
-            if "visionias" in url:
+            elif "visionias" in url:
                 async with ClientSession() as session:
                     async with session.get(url, headers={'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.9', 'Accept-Language': 'en-US,en;q=0.9', 'Cache-Control': 'no-cache', 'Connection': 'keep-alive', 'Pragma': 'no-cache', 'Referer': 'http://www.visionias.in/', 'Sec-Fetch-Dest': 'iframe', 'Sec-Fetch-Mode': 'navigate', 'Sec-Fetch-Site': 'cross-site', 'Upgrade-Insecure-Requests': '1', 'User-Agent': 'Mozilla/5.0 (Linux; Android 12; RMX2121) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/107.0.0.0 Mobile Safari/537.36', 'sec-ch-ua': '"Chromium";v="107", "Not=A?Brand";v="24"', 'sec-ch-ua-mobile': '?1', 'sec-ch-ua-platform': '"Android"',}) as resp:
                         text = await resp.text()
