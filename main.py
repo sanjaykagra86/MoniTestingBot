@@ -220,32 +220,31 @@ async def add_channel(client, message: Message):
 
 #=====================RWA SPECIAL FUNCTION================#
 
-# Function to analyze the file
+# Function to analyze the file and extract dates
 async def analyze_file(file_content):
-    """Analyzes the content to extract dates and organize links by date."""
-    # Extract dates (YYYY-MM-DD or similar formats)
+    """Analyzes the content to extract dates and lines."""
+    # Extract dates in YYYY-MM-DD format
     date_pattern = r'\b\d{4}[-/]\d{2}[-/]\d{2}\b'
     dates = set(re.findall(date_pattern, file_content))
 
-    # Organize links and titles by date
-    date_links = {date: [] for date in dates}
+    # Organize lines by date
+    date_lines = {date: [] for date in dates}
     for line in file_content.splitlines():
         for date in dates:
             if date in line:
-                date_links[date].append(line.strip())  # Keep the full line (title + link)
+                date_lines[date].append(line.strip())  # Retain full line
 
-    return dates, date_links
+    return dates, date_lines
 
-# Function to create the .txt file
-async def create_txt_file(selected_dates, date_links, file_name):
-    """Creates a new .txt file with links and titles for the selected dates."""
+# Function to create a new .txt file with filtered lines
+async def create_txt_file(selected_dates, date_lines, file_name):
+    """Creates a new .txt file with filtered lines based on selected dates."""
     with open(file_name, 'w') as file:
         for date in selected_dates:
-            if date in date_links:
-                file.write(f"Links for {date}:\n")
-                for entry in date_links[date]:
-                    file.write(f"{entry}\n")  # Write the full line (title + link)
-                file.write("\n")
+            if date in date_lines:
+                for line in date_lines[date]:
+                    file.write(f"{line}\n")
+                file.write("\n")  # Add a blank line after each date's content
     return file_name
 
 # Command Handler
@@ -283,7 +282,7 @@ async def d2t_command(client, message: Message):
         file_content = f.read()
 
     # Step 4: Analyze the file
-    dates, date_links = await analyze_file(file_content)
+    dates, date_lines = await analyze_file(file_content)
     if not dates:
         await message.reply_text("❌ No valid dates found in the uploaded file.")
         return
@@ -327,7 +326,7 @@ async def d2t_command(client, message: Message):
         custom_file_name += ".txt"
 
     # Step 8: Create the output file
-    generated_file = await create_txt_file(selected_dates, date_links, custom_file_name)
+    generated_file = await create_txt_file(selected_dates, date_lines, custom_file_name)
 
     # Step 9: Send the generated file
     await client.send_document(
@@ -335,6 +334,7 @@ async def d2t_command(client, message: Message):
         document=generated_file,
         caption=f"🎉 *Your file is ready!*\n📤 File: `{custom_file_name}`"
     )
+
 
 #======================Text To Txt====================#
 
