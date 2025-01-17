@@ -217,12 +217,10 @@ async def add_channel(client, message: Message):
         await message.reply_text(
             f"🚨 **An unexpected error occurred**: {str(e)}.\nPlease try again or contact support if the issue persists."
         )
-        
 
-from pyrogram import Client, filters
-import re
-import os
+#=====================RWA SPECIAL FUNCTION================#
 
+# Function to analyze the file
 async def analyze_file(file_content):
     """Analyzes the content to extract dates and organize links by date."""
     # Extract dates (YYYY-MM-DD or similar formats)
@@ -242,6 +240,7 @@ async def analyze_file(file_content):
 
     return dates, date_links
 
+# Function to create the .txt file
 async def create_txt_file(selected_dates, date_links, file_name):
     """Creates a new .txt file with links for the selected dates."""
     with open(file_name, 'w') as file:
@@ -252,14 +251,26 @@ async def create_txt_file(selected_dates, date_links, file_name):
             file.write("\n")
     return file_name
 
-@app.on_message(filters.command("d2t") & filters.private)
-async def e2t_handler(client, message):
-    """Handles the /e2t command."""
-    if not message.document:
-        await message.reply("❌ Please upload a valid `.txt` file with the `/e2t` command!")
+# Command Handler
+@Client.on_message(filters.command("d2t"))
+async def d2t_command(client, message: Message):
+    user_id = str(message.from_user.id)
+    subscription_data = read_subscription_data()
+
+    # Subscription Check
+    if not any(user[0] == user_id for user in subscription_data):
+        await message.reply_text(
+            "🚫 **You are not a premium user.**\n\n"
+            "🔑 Please contact my admin at: **@SanjayKagra86** for subscription details."
+        )
         return
 
-    # Step 1: Save and read the uploaded file
+    # Check for a valid file
+    if not message.document:
+        await message.reply_text("❌ Please upload a valid `.txt` file with the `/e2t` command!")
+        return
+
+    # Save and read the uploaded file
     uploaded_file = await message.download()
     file_name = message.document.file_name  # Original file name
     default_name = file_name  # Use the same name as default
@@ -267,15 +278,15 @@ async def e2t_handler(client, message):
     with open(uploaded_file, 'r') as f:
         file_content = f.read()
 
-    # Step 2: Analyze file for dates and links
+    # Analyze the file
     dates, date_links = await analyze_file(file_content)
     if not dates:
-        await message.reply("❌ No valid dates found in the uploaded file.")
+        await message.reply_text("❌ No valid dates found in the uploaded file.")
         return
 
-    # Step 3: Display found dates and ask user to select
+    # Display found dates
     dates_list = "\n".join(dates)
-    msg = await message.reply(
+    msg = await message.reply_text(
         f"📂 *Your file has been analyzed!* \n\n"
         f"We found the following dates in the file:\n\n"
         f"```\n{dates_list}\n```\n\n"
@@ -283,18 +294,18 @@ async def e2t_handler(client, message):
         "🔸 Use `&` to select multiple dates (e.g., `2025-01-15&2025-01-16`)."
     )
 
-    # Step 4: Wait for user response (selected dates)
+    # Wait for user response (selected dates)
     user_response = await client.listen(message.chat.id)
     selected_dates = user_response.text.split("&")
 
     # Validate selected dates
     invalid_dates = [date for date in selected_dates if date not in dates]
     if invalid_dates:
-        await message.reply(f"❌ Invalid dates selected: {', '.join(invalid_dates)}. Please try again.")
+        await message.reply_text(f"❌ Invalid dates selected: {', '.join(invalid_dates)}. Please try again.")
         return
 
-    # Step 5: Ask for output file name
-    msg = await message.reply(
+    # Ask for file name
+    msg = await message.reply_text(
         f"💾 *Almost there!* \n"
         f"Please send the name for your new `.txt` file:\n\n"
         f"- Reply with **`d`** to use the default name: `{default_name}`.\n"
@@ -307,20 +318,20 @@ async def e2t_handler(client, message):
     if custom_file_name.lower() == 'd':
         custom_file_name = default_name
 
-    # Ensure file name ends with `.txt`
+    # Ensure the file name ends with `.txt`
     if not custom_file_name.endswith(".txt"):
         custom_file_name += ".txt"
 
-    # Step 6: Create the output file
+    # Create the output file
     generated_file = await create_txt_file(selected_dates, date_links, custom_file_name)
 
-    # Step 7: Send the generated file
+    # Send the generated file
     await client.send_document(
         chat_id=message.chat.id,
         document=generated_file,
         caption=f"🎉 *Your file is ready!*\n📤 File: `{custom_file_name}`"
     )
-
+    
 
 @bot.on_message(filters.command('t2t'))
 async def text_to_txt(client, message: Message):
