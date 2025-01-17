@@ -227,28 +227,25 @@ async def analyze_file(file_content):
     date_pattern = r'\b\d{4}[-/]\d{2}[-/]\d{2}\b'
     dates = set(re.findall(date_pattern, file_content))
 
-    # Extract links
-    link_pattern = r'(https?://\S+)'
-    links = re.findall(link_pattern, file_content)
-
-    # Organize links by date
+    # Organize links and titles by date
     date_links = {date: [] for date in dates}
-    for date in dates:
-        for line in file_content.splitlines():
+    for line in file_content.splitlines():
+        for date in dates:
             if date in line:
-                date_links[date].extend(re.findall(link_pattern, line))
+                date_links[date].append(line.strip())  # Keep the full line (title + link)
 
     return dates, date_links
 
 # Function to create the .txt file
 async def create_txt_file(selected_dates, date_links, file_name):
-    """Creates a new .txt file with links for the selected dates."""
+    """Creates a new .txt file with links and titles for the selected dates."""
     with open(file_name, 'w') as file:
         for date in selected_dates:
-            file.write(f"Links for {date}:\n")
-            for link in date_links.get(date, []):
-                file.write(f"{link}\n")
-            file.write("\n")
+            if date in date_links:
+                file.write(f"Links for {date}:\n")
+                for entry in date_links[date]:
+                    file.write(f"{entry}\n")  # Write the full line (title + link)
+                file.write("\n")
     return file_name
 
 # Command Handler
@@ -268,7 +265,7 @@ async def d2t_command(client, message: Message):
     # Step 1: Prompt the user to upload a .txt file
     prompt_message = await message.reply_text(
         "📄 **Please upload the `.txt` file** you want me to process.\n"
-        "👉 This should contain dates and links in the text format."
+        "👉 This should contain dates, titles, and links."
     )
 
     # Step 2: Wait for the user to upload a file
@@ -292,7 +289,7 @@ async def d2t_command(client, message: Message):
         return
 
     # Step 5: Display found dates and ask user to select
-    dates_list = "\n".join(dates)
+    dates_list = "\n".join(sorted(dates))
     msg = await message.reply_text(
         f"📂 *Your file has been analyzed!* \n\n"
         f"We found the following dates in the file:\n\n"
