@@ -217,8 +217,9 @@ async def add_channel(client, message: Message):
         await message.reply_text(
             f"🚨 **An unexpected error occurred**: {str(e)}.\nPlease try again or contact support if the issue persists."
         )
+        
 
-
+from pyrogram import Client, filters
 import re
 import os
 
@@ -251,29 +252,28 @@ async def create_txt_file(selected_dates, date_links, file_name):
             file.write("\n")
     return file_name
 
-async def process_d2t_command(message, bot):
-    """Handles the /d2t command logic."""
-    # Step 1: Analyze uploaded file
+@app.on_message(filters.command("d2t") & filters.private)
+async def e2t_handler(client, message):
+    """Handles the /e2t command."""
     if not message.document:
-        await message.reply("❌ Please upload a valid `.txt` file to proceed!")
+        await message.reply("❌ Please upload a valid `.txt` file with the `/e2t` command!")
         return
-    
-    # Save uploaded file
-    uploaded_file = await message.document.download()
-    file_name = message.document.file_name  # Original file name
-    default_name = file_name  # Default name for the output
 
-    # Read file content
-    with open(uploaded_file.name, 'r') as f:
+    # Step 1: Save and read the uploaded file
+    uploaded_file = await message.download()
+    file_name = message.document.file_name  # Original file name
+    default_name = file_name  # Use the same name as default
+
+    with open(uploaded_file, 'r') as f:
         file_content = f.read()
 
-    # Analyze file
+    # Step 2: Analyze file for dates and links
     dates, date_links = await analyze_file(file_content)
     if not dates:
         await message.reply("❌ No valid dates found in the uploaded file.")
         return
 
-    # Step 2: Display dates and ask for selection
+    # Step 3: Display found dates and ask user to select
     dates_list = "\n".join(dates)
     msg = await message.reply(
         f"📂 *Your file has been analyzed!* \n\n"
@@ -283,8 +283,8 @@ async def process_d2t_command(message, bot):
         "🔸 Use `&` to select multiple dates (e.g., `2025-01-15&2025-01-16`)."
     )
 
-    # Wait for user response
-    user_response = await bot.listen(message.chat.id)
+    # Step 4: Wait for user response (selected dates)
+    user_response = await client.listen(message.chat.id)
     selected_dates = user_response.text.split("&")
 
     # Validate selected dates
@@ -293,16 +293,16 @@ async def process_d2t_command(message, bot):
         await message.reply(f"❌ Invalid dates selected: {', '.join(invalid_dates)}. Please try again.")
         return
 
-    # Step 3: Ask for file name
+    # Step 5: Ask for output file name
     msg = await message.reply(
-        "💾 *Almost there!* \n"
-        "Please send the name for your new `.txt` file:\n\n"
-        "- Reply with **`d`** to use the default name: `{default_name}`.\n"
-        "- Or, type your custom file name (e.g., `MyLinks.txt`)."
+        f"💾 *Almost there!* \n"
+        f"Please send the name for your new `.txt` file:\n\n"
+        f"- Reply with **`d`** to use the default name: `{default_name}`.\n"
+        f"- Or, type your custom file name (e.g., `MyLinks.txt`)."
     )
 
-    # Wait for user response
-    user_response = await bot.listen(message.chat.id)
+    # Wait for user response (file name)
+    user_response = await client.listen(message.chat.id)
     custom_file_name = user_response.text
     if custom_file_name.lower() == 'd':
         custom_file_name = default_name
@@ -311,16 +311,15 @@ async def process_d2t_command(message, bot):
     if not custom_file_name.endswith(".txt"):
         custom_file_name += ".txt"
 
-    # Step 4: Generate the file
+    # Step 6: Create the output file
     generated_file = await create_txt_file(selected_dates, date_links, custom_file_name)
 
-    # Step 5: Send the file
-    await bot.send_document(
-        message.chat.id, 
+    # Step 7: Send the generated file
+    await client.send_document(
+        chat_id=message.chat.id,
         document=generated_file,
         caption=f"🎉 *Your file is ready!*\n📤 File: `{custom_file_name}`"
     )
-
 
 
 @bot.on_message(filters.command('t2t'))
