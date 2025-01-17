@@ -222,7 +222,7 @@ async def add_channel(client, message: Message):
 import re
 import os
 
-def analyze_file(file_content):
+async def analyze_file(file_content):
     """Analyzes the content to extract dates and organize links by date."""
     # Extract dates (YYYY-MM-DD or similar formats)
     date_pattern = r'\b\d{4}[-/]\d{2}[-/]\d{2}\b'
@@ -241,7 +241,7 @@ def analyze_file(file_content):
 
     return dates, date_links
 
-def create_txt_file(selected_dates, date_links, file_name):
+async def create_txt_file(selected_dates, date_links, file_name):
     """Creates a new .txt file with links for the selected dates."""
     with open(file_name, 'w') as file:
         for date in selected_dates:
@@ -249,51 +249,78 @@ def create_txt_file(selected_dates, date_links, file_name):
             for link in date_links.get(date, []):
                 file.write(f"{link}\n")
             file.write("\n")
+    return file_name
 
-# Example usage
-uploaded_file_name = "Exam Off.txt"  # Original uploaded file name
-default_name = uploaded_file_name  # Use the same name as default
+async def process_d2t_command(message, bot):
+    """Handles the /d2t command logic."""
+    # Step 1: Analyze uploaded file
+    if not message.document:
+        await message.reply("❌ Please upload a valid `.txt` file to proceed!")
+        return
+    
+    # Save uploaded file
+    uploaded_file = await message.document.download()
+    file_name = message.document.file_name  # Original file name
+    default_name = file_name  # Default name for the output
 
-# File content simulation (replace this with the content of the uploaded file)
-with open("exam_off.txt", "r") as f:
-    file_content = f.read()
+    # Read file content
+    with open(uploaded_file.name, 'r') as f:
+        file_content = f.read()
 
-# Analyze file content
-dates, date_links = analyze_file(file_content)
+    # Analyze file
+    dates, date_links = await analyze_file(file_content)
+    if not dates:
+        await message.reply("❌ No valid dates found in the uploaded file.")
+        return
 
-# Step 1: Display dates found
-print("📂 Your file has been analyzed!")
-print("We found the following dates in the file:\n")
-for date in dates:
-    print(date)
+    # Step 2: Display dates and ask for selection
+    dates_list = "\n".join(dates)
+    msg = await message.reply(
+        f"📂 *Your file has been analyzed!* \n\n"
+        f"We found the following dates in the file:\n\n"
+        f"```\n{dates_list}\n```\n\n"
+        "🔹 Please reply with the date(s) you'd like to extract links for.\n"
+        "🔸 Use `&` to select multiple dates (e.g., `2025-01-15&2025-01-16`)."
+    )
 
-print("\n🔹 Please reply with the date(s) you’d like to extract links for.")
-print("🔸 Use '&' to select multiple dates (e.g., 2025-01-15&2025-01-16).\n")
+    # Wait for user response
+    user_response = await bot.listen(message.chat.id)
+    selected_dates = user_response.text.split("&")
 
-# Step 2: User selects dates
-user_input = input("Enter the date(s): ")
-selected_dates = user_input.split("&")
+    # Validate selected dates
+    invalid_dates = [date for date in selected_dates if date not in dates]
+    if invalid_dates:
+        await message.reply(f"❌ Invalid dates selected: {', '.join(invalid_dates)}. Please try again.")
+        return
 
-# Confirmation message
-print("\n✅ Dates selected:")
-print(", ".join(selected_dates))
-print("\n📝 Links from the selected dates will now be processed.\n")
+    # Step 3: Ask for file name
+    msg = await message.reply(
+        "💾 *Almost there!* \n"
+        "Please send the name for your new `.txt` file:\n\n"
+        "- Reply with **`d`** to use the default name: `{default_name}`.\n"
+        "- Or, type your custom file name (e.g., `MyLinks.txt`)."
+    )
 
-# Step 3: Ask for file name
-file_name = input(f"💾 Almost there! Please send the name for your new `.txt` file:\n"
-                  f"- Reply with 'd' to use the default name: {default_name}\n"
-                  f"- Or, type your custom file name: ")
+    # Wait for user response
+    user_response = await bot.listen(message.chat.id)
+    custom_file_name = user_response.text
+    if custom_file_name.lower() == 'd':
+        custom_file_name = default_name
 
-if file_name.lower() == 'd':
-    file_name = default_name
+    # Ensure file name ends with `.txt`
+    if not custom_file_name.endswith(".txt"):
+        custom_file_name += ".txt"
 
-# Step 4: Create the file
-create_txt_file(selected_dates, date_links, file_name)
+    # Step 4: Generate the file
+    generated_file = await create_txt_file(selected_dates, date_links, custom_file_name)
 
-# Step 5: Success message
-print(f"\n🎉 Your file is ready!")
-print(f"The `.txt` file containing the extracted links has been successfully created.")
-print(f"📤 File: {file_name}\n")
+    # Step 5: Send the file
+    await bot.send_document(
+        message.chat.id, 
+        document=generated_file,
+        caption=f"🎉 *Your file is ready!*\n📤 File: `{custom_file_name}`"
+    )
+
 
 
 @bot.on_message(filters.command('t2t'))
