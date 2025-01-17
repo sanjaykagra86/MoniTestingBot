@@ -220,30 +220,43 @@ async def add_channel(client, message: Message):
 
 #=====================RWA SPECIAL FUNCTION================#
 
-# Function to analyze the file and extract dates
+# Function to analyze the file and extract dates and links (video/pdf)
 async def analyze_file(file_content):
-    """Analyzes the content to extract dates and lines."""
+    """Analyzes the content to extract dates, video and pdf links."""
     # Extract dates in YYYY-MM-DD format
     date_pattern = r'\b\d{4}[-/]\d{2}[-/]\d{2}\b'
     dates = set(re.findall(date_pattern, file_content))
 
-    # Organize lines by date
-    date_lines = {date: [] for date in dates}
+    # Define video and pdf extensions
+    video_ext = (".m3u8", ".mp4", ".ts")
+    pdf_ext = ".pdf"
+
+    # Organize links by date
+    date_links = {date: {"videos": [], "pdfs": []} for date in dates}
     for line in file_content.splitlines():
         for date in dates:
             if date in line:
-                date_lines[date].append(line.strip())  # Retain full line
+                if any(ext in line for ext in video_ext):
+                    date_links[date]["videos"].append(line.strip())  # Add video line
+                elif pdf_ext in line:
+                    date_links[date]["pdfs"].append(line.strip())  # Add PDF line
 
-    return dates, date_lines
+    return dates, date_links
 
 # Function to create a new .txt file with filtered lines
-async def create_txt_file(selected_dates, date_lines, file_name):
-    """Creates a new .txt file with filtered lines based on selected dates."""
+async def create_txt_file(selected_dates, date_links, file_name):
+    """Creates a new .txt file with filtered links based on selected dates."""
     with open(file_name, 'w') as file:
         for date in selected_dates:
-            if date in date_lines:
-                for line in date_lines[date]:
-                    file.write(f"{line}\n")
+            if date in date_links:
+                # Write video links first
+                for video in date_links[date]["videos"]:
+                    file.write(f"{video}\n")
+                
+                # Write PDF links after videos
+                for pdf in date_links[date]["pdfs"]:
+                    file.write(f"{pdf}\n")
+                
                 file.write("\n")  # Add a blank line after each date's content
     return file_name
 
@@ -282,7 +295,7 @@ async def d2t_command(client, message: Message):
         file_content = f.read()
 
     # Step 4: Analyze the file
-    dates, date_lines = await analyze_file(file_content)
+    dates, date_links = await analyze_file(file_content)
     if not dates:
         await message.reply_text("❌ No valid dates found in the uploaded file.")
         return
@@ -326,7 +339,7 @@ async def d2t_command(client, message: Message):
         custom_file_name += ".txt"
 
     # Step 8: Create the output file
-    generated_file = await create_txt_file(selected_dates, date_lines, custom_file_name)
+    generated_file = await create_txt_file(selected_dates, date_links, custom_file_name)
 
     # Step 9: Send the generated file
     await client.send_document(
