@@ -265,26 +265,33 @@ async def d2t_command(client, message: Message):
         )
         return
 
-    # Check for a valid file
-    if not message.document:
-        await message.reply_text("❌ Please upload a valid `.txt` file with the `/e2t` command!")
+    # Step 1: Prompt the user to upload a .txt file
+    prompt_message = await message.reply_text(
+        "📄 **Please upload the `.txt` file** you want me to process.\n"
+        "👉 This should contain dates and links in the text format."
+    )
+
+    # Step 2: Wait for the user to upload a file
+    file_message = await client.listen(message.chat.id)
+    if not file_message.document or not file_message.document.file_name.endswith('.txt'):
+        await message.reply_text("❌ **Invalid file!** Please upload a valid `.txt` file.")
         return
 
-    # Save and read the uploaded file
-    uploaded_file = await message.download()
-    file_name = message.document.file_name  # Original file name
+    # Step 3: Save and read the uploaded file
+    uploaded_file = await file_message.download()
+    file_name = file_message.document.file_name  # Original file name
     default_name = file_name  # Use the same name as default
 
     with open(uploaded_file, 'r') as f:
         file_content = f.read()
 
-    # Analyze the file
+    # Step 4: Analyze the file
     dates, date_links = await analyze_file(file_content)
     if not dates:
         await message.reply_text("❌ No valid dates found in the uploaded file.")
         return
 
-    # Display found dates
+    # Step 5: Display found dates and ask user to select
     dates_list = "\n".join(dates)
     msg = await message.reply_text(
         f"📂 *Your file has been analyzed!* \n\n"
@@ -294,7 +301,7 @@ async def d2t_command(client, message: Message):
         "🔸 Use `&` to select multiple dates (e.g., `2025-01-15&2025-01-16`)."
     )
 
-    # Wait for user response (selected dates)
+    # Step 6: Wait for user response (selected dates)
     user_response = await client.listen(message.chat.id)
     selected_dates = user_response.text.split("&")
 
@@ -304,7 +311,7 @@ async def d2t_command(client, message: Message):
         await message.reply_text(f"❌ Invalid dates selected: {', '.join(invalid_dates)}. Please try again.")
         return
 
-    # Ask for file name
+    # Step 7: Ask for file name
     msg = await message.reply_text(
         f"💾 *Almost there!* \n"
         f"Please send the name for your new `.txt` file:\n\n"
@@ -322,16 +329,17 @@ async def d2t_command(client, message: Message):
     if not custom_file_name.endswith(".txt"):
         custom_file_name += ".txt"
 
-    # Create the output file
+    # Step 8: Create the output file
     generated_file = await create_txt_file(selected_dates, date_links, custom_file_name)
 
-    # Send the generated file
+    # Step 9: Send the generated file
     await client.send_document(
         chat_id=message.chat.id,
         document=generated_file,
         caption=f"🎉 *Your file is ready!*\n📤 File: `{custom_file_name}`"
     )
-    
+
+#======================Text To Txt====================#
 
 @bot.on_message(filters.command('t2t'))
 async def text_to_txt(client, message: Message):
