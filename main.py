@@ -218,6 +218,84 @@ async def add_channel(client, message: Message):
             f"🚨 **An unexpected error occurred**: {str(e)}.\nPlease try again or contact support if the issue persists."
         )
 
+
+import re
+import os
+
+def analyze_file(file_content):
+    """Analyzes the content to extract dates and organize links by date."""
+    # Extract dates (YYYY-MM-DD or similar formats)
+    date_pattern = r'\b\d{4}[-/]\d{2}[-/]\d{2}\b'
+    dates = set(re.findall(date_pattern, file_content))
+
+    # Extract links
+    link_pattern = r'(https?://\S+)'
+    links = re.findall(link_pattern, file_content)
+
+    # Organize links by date
+    date_links = {date: [] for date in dates}
+    for date in dates:
+        for line in file_content.splitlines():
+            if date in line:
+                date_links[date].extend(re.findall(link_pattern, line))
+
+    return dates, date_links
+
+def create_txt_file(selected_dates, date_links, file_name):
+    """Creates a new .txt file with links for the selected dates."""
+    with open(file_name, 'w') as file:
+        for date in selected_dates:
+            file.write(f"Links for {date}:\n")
+            for link in date_links.get(date, []):
+                file.write(f"{link}\n")
+            file.write("\n")
+
+# Example usage
+uploaded_file_name = "Exam Off.txt"  # Original uploaded file name
+default_name = uploaded_file_name  # Use the same name as default
+
+# File content simulation (replace this with the content of the uploaded file)
+with open("exam_off.txt", "r") as f:
+    file_content = f.read()
+
+# Analyze file content
+dates, date_links = analyze_file(file_content)
+
+# Step 1: Display dates found
+print("📂 Your file has been analyzed!")
+print("We found the following dates in the file:\n")
+for date in dates:
+    print(date)
+
+print("\n🔹 Please reply with the date(s) you’d like to extract links for.")
+print("🔸 Use '&' to select multiple dates (e.g., 2025-01-15&2025-01-16).\n")
+
+# Step 2: User selects dates
+user_input = input("Enter the date(s): ")
+selected_dates = user_input.split("&")
+
+# Confirmation message
+print("\n✅ Dates selected:")
+print(", ".join(selected_dates))
+print("\n📝 Links from the selected dates will now be processed.\n")
+
+# Step 3: Ask for file name
+file_name = input(f"💾 Almost there! Please send the name for your new `.txt` file:\n"
+                  f"- Reply with 'd' to use the default name: {default_name}\n"
+                  f"- Or, type your custom file name: ")
+
+if file_name.lower() == 'd':
+    file_name = default_name
+
+# Step 4: Create the file
+create_txt_file(selected_dates, date_links, file_name)
+
+# Step 5: Success message
+print(f"\n🎉 Your file is ready!")
+print(f"The `.txt` file containing the extracted links has been successfully created.")
+print(f"📤 File: {file_name}\n")
+
+
 @bot.on_message(filters.command('t2t'))
 async def text_to_txt(client, message: Message):
     user_id = str(message.from_user.id)
