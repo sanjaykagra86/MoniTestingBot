@@ -31,7 +31,7 @@ from bs4 import BeautifulSoup
 from pyrogram import Client, filters
 from pyrogram.types import Message
 from pyrogram.errors import FloodWait
-from pyrogram.errors.exceptions.bad_request_400 import
+from pyrogram.errors.exceptions.bad_request_400 import StickerEmojiInvalid
 from pyrogram.types.messages_and_media import message
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup, CallbackQuery
 
@@ -45,7 +45,7 @@ bot = Client(
 
 API_ID    = os.environ.get("API_ID", "25773625")
 API_HASH  = os.environ.get("API_HASH", "137dc2742789fc81191a9bf7a25ff922")
-BOT_TOKEN = os.environ.get("BOT_TOKEN", "7781401216:AAF48vIbVZ3yxtD-Z_8oxItd4K-xgrGPmt4") 
+BOT_TOKEN = os.environ.get("BOT_TOKEN", "7735038238:AAHs67olH_Ui5Txa3CQlNisUQffyLVlZs1M") 
 
 # Define aiohttp routes
 routes = web.RouteTableDef()
