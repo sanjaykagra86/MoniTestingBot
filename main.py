@@ -218,50 +218,46 @@ async def add_channel(client, message: Message):
             f"🚨 **An unexpected error occurred**: {str(e)}.\nPlease try again or contact support if the issue persists."
         )
 
-#=====================RWA SPECIAL FUNCTION================#
+#=====================RWA SPECIAL FUNCTION================
 
-# Function to analyze the file and extract dates and links (video/pdf)
+
+# Function to analyze the file and extract dates and links
 async def analyze_file(file_content):
-    """Analyzes the content to extract dates, video and pdf links."""
-    # Extract dates in YYYY-MM-DD format
-    date_pattern = r'\b\d{4}[-/]\d{2}[-/]\d{2}\b'
+    """Analyzes the content to extract dates, video, and PDF links."""
+    # Define patterns
+    date_pattern = r'\b\d{4}-\d{2}-\d{2}\b'
+    video_extensions = (".m3u8", ".mp4", ".ts")
+    pdf_extension = ".pdf"
+
+    # Extract dates
     dates = set(re.findall(date_pattern, file_content))
+    date_links = {date: [] for date in dates}
 
-    # Define video and pdf extensions
-    video_ext = (".m3u8", ".mp4", ".ts")
-    pdf_ext = ".pdf"
-
-    # Organize links by date
-    date_links = {date: {"videos": [], "pdfs": []} for date in dates}
+    # Assign links to the nearest date
+    current_date = None
     for line in file_content.splitlines():
-        for date in dates:
-            if date in line:
-                if any(ext in line for ext in video_ext):
-                    date_links[date]["videos"].append(line.strip())  # Add video line
-                elif pdf_ext in line:
-                    date_links[date]["pdfs"].append(line.strip())  # Add PDF line
+        if any(date in line for date in dates):  # Check if line contains a date
+            for date in dates:
+                if date in line:
+                    current_date = date  # Update current date
+        if current_date:  # Assign line to the current date
+            date_links[current_date].append(line.strip())
 
     return dates, date_links
 
-# Function to create a new .txt file with filtered lines
+# Function to create a new .txt file with filtered links
 async def create_txt_file(selected_dates, date_links, file_name):
     """Creates a new .txt file with filtered links based on selected dates."""
     with open(file_name, 'w') as file:
         for date in selected_dates:
             if date in date_links:
-                # Write video links first
-                for video in date_links[date]["videos"]:
-                    file.write(f"{video}\n")
-                
-                # Write PDF links after videos
-                for pdf in date_links[date]["pdfs"]:
-                    file.write(f"{pdf}\n")
-                
-                file.write("\n")  # Add a blank line after each date's content
+                for link in date_links[date]:
+                    file.write(f"{link}\n")
+                file.write("\n")  # Add a blank line between dates
     return file_name
 
 # Command Handler
-@bot.on_message(filters.command("d2t"))
+@Client.on_message(filters.command("d2t"))
 async def d2t_command(client, message: Message):
     user_id = str(message.from_user.id)
     subscription_data = read_subscription_data()
@@ -276,8 +272,7 @@ async def d2t_command(client, message: Message):
 
     # Step 1: Prompt the user to upload a .txt file
     prompt_message = await message.reply_text(
-        "📄 **Please upload the `.txt` file** you want me to process.\n"
-        "👉 This should contain dates, titles, and links."
+        "📄 **Please upload the `.txt` file** you want me to process."
     )
 
     # Step 2: Wait for the user to upload a file
@@ -288,9 +283,6 @@ async def d2t_command(client, message: Message):
 
     # Step 3: Save and read the uploaded file
     uploaded_file = await file_message.download()
-    file_name = file_message.document.file_name  # Original file name
-    default_name = file_name  # Use the same name as default
-
     with open(uploaded_file, 'r') as f:
         file_content = f.read()
 
@@ -306,7 +298,7 @@ async def d2t_command(client, message: Message):
         f"📂 *Your file has been analyzed!* \n\n"
         f"We found the following dates in the file:\n\n"
         f"```\n{dates_list}\n```\n\n"
-        "🔹 Please reply with the date(s) you'd like to extract links for.\n"
+        "🔹 Reply with the date(s) you'd like to extract links for.\n"
         "🔸 Use `&` to select multiple dates (e.g., `2025-01-15&2025-01-16`)."
     )
 
@@ -322,21 +314,17 @@ async def d2t_command(client, message: Message):
 
     # Step 7: Ask for file name
     msg = await message.reply_text(
-        f"💾 *Almost there!* \n"
-        f"Please send the name for your new `.txt` file:\n\n"
-        f"- Reply with **`d`** to use the default name: `{default_name}`.\n"
-        f"- Or, type your custom file name (e.g., `MyLinks.txt`)."
+        "💾 *Almost done!* Please reply with the name for your new `.txt` file.\n"
+        "Reply with **`d`** to use the default file name."
     )
 
     # Wait for user response (file name)
-    user_response = await client.listen(message.chat.id)
-    custom_file_name = user_response.text
+    file_response = await client.listen(message.chat.id)
+    custom_file_name = file_response.text
     if custom_file_name.lower() == 'd':
-        custom_file_name = default_name
-
-    # Ensure the file name ends with `.txt`
-    if not custom_file_name.endswith(".txt"):
-        custom_file_name += ".txt"
+        custom_file_name = "filtered_links.txt"
+    if not custom_file_name.endswith('.txt'):
+        custom_file_name += '.txt'
 
     # Step 8: Create the output file
     generated_file = await create_txt_file(selected_dates, date_links, custom_file_name)
@@ -345,7 +333,7 @@ async def d2t_command(client, message: Message):
     await client.send_document(
         chat_id=message.chat.id,
         document=generated_file,
-        caption=f"🎉 *Your file is ready!*\n📤 File: `{custom_file_name}`"
+        caption="🎉 *Your file is ready!*"
     )
 
 
