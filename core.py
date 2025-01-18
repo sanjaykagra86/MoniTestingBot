@@ -322,10 +322,10 @@ async def send_vid(bot: Client, m: Message, cc, filename, thumb, name, prog):
     await reply.delete(True)
 
 async def cleanup_old_emojis():
-    """Delete emojis that were sent more than 10-15 minutes ago."""
+    """Delete emojis that were sent more than 30 seconds ago."""
     current_time = time.time()
     for i in range(len(sent_emojis) - 1, -1, -1):  # Loop in reverse to delete old emojis
-        if current_time - sent_times[i] > 900:  # 900 seconds = 15 minutes
+        if current_time - sent_times[i] > 30:  # 30 seconds
             await sent_emojis[i].delete()
             # Remove the emoji and timestamp from the lists
             del sent_emojis[i]
