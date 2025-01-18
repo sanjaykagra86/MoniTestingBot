@@ -257,7 +257,7 @@ async def create_txt_file(selected_dates, date_links, file_name):
     return file_name
 
 # Command Handler
-@Client.on_message(filters.command("d2t"))
+@bot.on_message(filters.command("d2t"))
 async def d2t_command(client, message: Message):
     user_id = str(message.from_user.id)
     subscription_data = read_subscription_data()
