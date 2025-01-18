@@ -222,76 +222,66 @@ async def add_channel(client, message: Message):
 
 
 
+
 # Function to analyze the file and extract dates and links
 async def analyze_file(file_content):
-    """Analyzes the content to extract dates, video, and PDF links."""
-    # Define patterns
     date_pattern = r'\b\d{4}-\d{2}-\d{2}\b'
     video_extensions = (".m3u8", ".mp4", ".ts")
     pdf_extension = ".pdf"
 
-    # Initialize grouping
     dates = set(re.findall(date_pattern, file_content))
-    date_links = {date: [] for date in dates}
-    undated_links = []  # Store links without dates for later grouping
+    date_links = {date: {"videos": [], "pdfs": []} for date in dates}
+    undated_links = []
     current_date = None
 
-    # Assign links to the nearest date
     for line in file_content.splitlines():
-        if any(date in line for date in dates):  # Check if line contains a date
+        if any(date in line for date in dates):
             for date in dates:
                 if date in line:
-                    current_date = date  # Update the current date
-        elif current_date:  # Assign link under the last valid date
-            if any(line.endswith(ext) for ext in video_extensions):  # Check if it's a video link
-                date_links[current_date].append(line.strip())  # Group video under current date
-            else:
-                date_links[current_date].append(line.strip())  # Group other links under current date
-        else:  # No valid date found yet, add to undated
+                    current_date = date
+        elif current_date:
+            if any(line.endswith(ext) for ext in video_extensions):
+                date_links[current_date]["videos"].append(line.strip())
+            elif line.endswith(pdf_extension):
+                date_links[current_date]["pdfs"].append(line.strip())
+        else:
             undated_links.append(line.strip())
 
     return dates, date_links, undated_links
 
 # Function to create a new .txt file with formatted output
 async def create_txt_file(selected_dates, date_links, undated_links, file_name):
-    """Creates a new .txt file with formatted links grouped by selected dates."""
     with open(file_name, 'w') as file:
         for date in selected_dates:
             if date in date_links:
-                # Add a heading for the date
                 file.write(f"{date} ki class or PDFs:\n")
-                for link in date_links[date]:
-                    file.write(f"{link}\n")
-                file.write("\n")  # Add a blank line between dates
+                for video in date_links[date]["videos"]:
+                    file.write(f"{video}\n")
+                for pdf in date_links[date]["pdfs"]:
+                    file.write(f"{pdf}\n")
+                file.write("\n")
 
-        # Add any undated links at the end
         if undated_links:
             file.write("Undated Links:\n")
             for link in undated_links:
                 file.write(f"{link}\n")
-            file.write("\n")  # Add a blank line after undated links
 
     return file_name
 
 # Command Handler
-@bot.on_message(filters.command("d2t"))
+@Client.on_message(filters.command("d2t"))
 async def d2t_command(client, message: Message):
     user_id = str(message.from_user.id)
     subscription_data = read_subscription_data()
 
     # Subscription Check
     if not any(user[0] == user_id for user in subscription_data):
-        await message.reply_text(
-            "🚫 **You are not a premium user.**\n\n"
-            "🔑 Please contact my admin at: **@SanjayKagra86** for subscription details."
-        )
+        await message.reply_text("🚫 **You are not a premium user.**\n\n"
+                                 "🔑 Please contact my admin at: **@SanjayKagra86** for subscription details.")
         return
 
     # Step 1: Prompt the user to upload a .txt file
-    prompt_message = await message.reply_text(
-        "📄 **Please upload the `.txt` file** you want me to process.\n"
-        "👉 It should contain dates, titles, and links."
-    )
+    await message.reply_text("📄 **Please upload the `.txt` file** you want me to process.")
 
     # Step 2: Wait for the user to upload a file
     file_message = await client.listen(message.chat.id)
@@ -301,7 +291,6 @@ async def d2t_command(client, message: Message):
 
     # Save and read the uploaded file
     uploaded_file = await file_message.download()
-    uploaded_file_name = file_message.document.file_name  # Save the original file name
     with open(uploaded_file, 'r') as f:
         file_content = f.read()
 
@@ -311,15 +300,13 @@ async def d2t_command(client, message: Message):
         await message.reply_text("❌ No valid dates or links found in the uploaded file.")
         return
 
-    # Step 4: Display found dates and ask user to select
-    dates_list = "\n".join(sorted(dates)) if dates else "No dates found (only undated links present)."
-    msg = await message.reply_text(
-        f"📂 *Your file has been analyzed!* \n\n"
-        f"We found the following dates in the file:\n\n"
-        f"```\n{dates_list}\n```\n\n"
-        "🔹 Reply with the date(s) you'd like to extract links for.\n"
-        "🔸 Use `&` to select multiple dates (e.g., `2025-01-15&2025-01-16`)."
-    )
+    # Step 4: Ask user to select dates
+    dates_list = "\n".join(sorted(dates)) if dates else "No dates found."
+    msg = await message.reply_text(f"📂 *Your file has been analyzed!* \n\n"
+                                   f"We found the following dates:\n\n"
+                                   f"```\n{dates_list}\n```\n\n"
+                                   "🔹 Reply with the date(s) you'd like to extract links for.\n"
+                                   "🔸 Use `&` for multiple dates.")
 
     # Step 5: Wait for user response (selected dates)
     user_response = await client.listen(message.chat.id)
@@ -332,18 +319,16 @@ async def d2t_command(client, message: Message):
         return
 
     # Step 6: Ask for file name
-    msg = await message.reply_text(
-        f"💾 *Almost there!* \n"
-        f"Please send the name for your new `.txt` file:\n\n"
-        f"- Reply with **`d`** to use the same name as the uploaded file: `{uploaded_file_name}`.\n"
-        f"- Or, type a custom file name (e.g., `MyLinks.txt`)."
-    )
+    msg = await message.reply_text(f"💾 *Almost there!* \n"
+                                   f"Please send the name for your new `.txt` file:\n\n"
+                                   f"- Reply with **`d`** to use the same name as the uploaded file: `{file_message.document.file_name}`.\n"
+                                   f"- Or, type a custom file name (e.g., `MyLinks.txt`).")
 
     # Wait for user response (file name)
     file_response = await client.listen(message.chat.id)
     custom_file_name = file_response.text
     if custom_file_name.lower() == 'd':
-        custom_file_name = uploaded_file_name  # Use the same name as the uploaded file
+        custom_file_name = file_message.document.file_name  # Use the same name as the uploaded file
     if not custom_file_name.endswith('.txt'):
         custom_file_name += '.txt'
 
