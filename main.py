@@ -245,12 +245,14 @@ async def analyze_file(file_content):
 
     return dates, date_links
 
-# Function to create a new .txt file with filtered links
+# Function to create a new .txt file with formatted output
 async def create_txt_file(selected_dates, date_links, file_name):
-    """Creates a new .txt file with filtered links based on selected dates."""
+    """Creates a new .txt file with formatted links grouped by selected dates."""
     with open(file_name, 'w') as file:
         for date in selected_dates:
             if date in date_links:
+                # Add a heading for the date
+                file.write(f"{date} ki class or PDFs:\n")
                 for link in date_links[date]:
                     file.write(f"{link}\n")
                 file.write("\n")  # Add a blank line between dates
@@ -272,7 +274,8 @@ async def d2t_command(client, message: Message):
 
     # Step 1: Prompt the user to upload a .txt file
     prompt_message = await message.reply_text(
-        "📄 **Please upload the `.txt` file** you want me to process."
+        "📄 **Please upload the `.txt` file** you want me to process.\n"
+        "👉 It should contain dates, titles, and links."
     )
 
     # Step 2: Wait for the user to upload a file
@@ -281,18 +284,19 @@ async def d2t_command(client, message: Message):
         await message.reply_text("❌ **Invalid file!** Please upload a valid `.txt` file.")
         return
 
-    # Step 3: Save and read the uploaded file
+    # Save and read the uploaded file
     uploaded_file = await file_message.download()
+    uploaded_file_name = file_message.document.file_name  # Save the original file name
     with open(uploaded_file, 'r') as f:
         file_content = f.read()
 
-    # Step 4: Analyze the file
+    # Step 3: Analyze the file
     dates, date_links = await analyze_file(file_content)
     if not dates:
         await message.reply_text("❌ No valid dates found in the uploaded file.")
         return
 
-    # Step 5: Display found dates and ask user to select
+    # Step 4: Display found dates and ask user to select
     dates_list = "\n".join(sorted(dates))
     msg = await message.reply_text(
         f"📂 *Your file has been analyzed!* \n\n"
@@ -302,7 +306,7 @@ async def d2t_command(client, message: Message):
         "🔸 Use `&` to select multiple dates (e.g., `2025-01-15&2025-01-16`)."
     )
 
-    # Step 6: Wait for user response (selected dates)
+    # Step 5: Wait for user response (selected dates)
     user_response = await client.listen(message.chat.id)
     selected_dates = user_response.text.split("&")
 
@@ -312,29 +316,32 @@ async def d2t_command(client, message: Message):
         await message.reply_text(f"❌ Invalid dates selected: {', '.join(invalid_dates)}. Please try again.")
         return
 
-    # Step 7: Ask for file name
+    # Step 6: Ask for file name
     msg = await message.reply_text(
-        "💾 *Almost done!* Please reply with the name for your new `.txt` file.\n"
-        "Reply with **`d`** to use the default file name."
+        f"💾 *Almost there!* \n"
+        f"Please send the name for your new `.txt` file:\n\n"
+        f"- Reply with **`d`** to use the same name as the uploaded file: `{uploaded_file_name}`.\n"
+        f"- Or, type a custom file name (e.g., `MyLinks.txt`)."
     )
 
     # Wait for user response (file name)
     file_response = await client.listen(message.chat.id)
     custom_file_name = file_response.text
     if custom_file_name.lower() == 'd':
-        custom_file_name = "filtered_links.txt"
+        custom_file_name = uploaded_file_name  # Use the same name as the uploaded file
     if not custom_file_name.endswith('.txt'):
         custom_file_name += '.txt'
 
-    # Step 8: Create the output file
+    # Step 7: Create the output file
     generated_file = await create_txt_file(selected_dates, date_links, custom_file_name)
 
-    # Step 9: Send the generated file
+    # Step 8: Send the generated file
     await client.send_document(
         chat_id=message.chat.id,
         document=generated_file,
-        caption="🎉 *Your file is ready!*"
+        caption=f"🎉 *Your file is ready!*\n📤 File: `{custom_file_name}`"
     )
+
 
 
 #======================Text To Txt====================#
