@@ -221,6 +221,7 @@ async def add_channel(client, message: Message):
 #=====================RWA SPECIAL FUNCTION================
 
 
+
 # Function to analyze the file and extract dates and links
 async def analyze_file(file_content):
     """Analyzes the content to extract dates, video, and PDF links."""
@@ -229,24 +230,30 @@ async def analyze_file(file_content):
     video_extensions = (".m3u8", ".mp4", ".ts")
     pdf_extension = ".pdf"
 
-    # Extract dates
+    # Initialize grouping
     dates = set(re.findall(date_pattern, file_content))
     date_links = {date: [] for date in dates}
+    undated_links = []  # Store links without dates for later grouping
+    current_date = None
 
     # Assign links to the nearest date
-    current_date = None
     for line in file_content.splitlines():
         if any(date in line for date in dates):  # Check if line contains a date
             for date in dates:
                 if date in line:
-                    current_date = date  # Update current date
-        if current_date:  # Assign line to the current date
-            date_links[current_date].append(line.strip())
+                    current_date = date  # Update the current date
+        elif current_date:  # Assign link under the last valid date
+            if any(line.endswith(ext) for ext in video_extensions):  # Check if it's a video link
+                date_links[current_date].append(line.strip())  # Group video under current date
+            else:
+                date_links[current_date].append(line.strip())  # Group other links under current date
+        else:  # No valid date found yet, add to undated
+            undated_links.append(line.strip())
 
-    return dates, date_links
+    return dates, date_links, undated_links
 
 # Function to create a new .txt file with formatted output
-async def create_txt_file(selected_dates, date_links, file_name):
+async def create_txt_file(selected_dates, date_links, undated_links, file_name):
     """Creates a new .txt file with formatted links grouped by selected dates."""
     with open(file_name, 'w') as file:
         for date in selected_dates:
@@ -256,6 +263,14 @@ async def create_txt_file(selected_dates, date_links, file_name):
                 for link in date_links[date]:
                     file.write(f"{link}\n")
                 file.write("\n")  # Add a blank line between dates
+
+        # Add any undated links at the end
+        if undated_links:
+            file.write("Undated Links:\n")
+            for link in undated_links:
+                file.write(f"{link}\n")
+            file.write("\n")  # Add a blank line after undated links
+
     return file_name
 
 # Command Handler
@@ -291,13 +306,13 @@ async def d2t_command(client, message: Message):
         file_content = f.read()
 
     # Step 3: Analyze the file
-    dates, date_links = await analyze_file(file_content)
-    if not dates:
-        await message.reply_text("❌ No valid dates found in the uploaded file.")
+    dates, date_links, undated_links = await analyze_file(file_content)
+    if not dates and not undated_links:
+        await message.reply_text("❌ No valid dates or links found in the uploaded file.")
         return
 
     # Step 4: Display found dates and ask user to select
-    dates_list = "\n".join(sorted(dates))
+    dates_list = "\n".join(sorted(dates)) if dates else "No dates found (only undated links present)."
     msg = await message.reply_text(
         f"📂 *Your file has been analyzed!* \n\n"
         f"We found the following dates in the file:\n\n"
@@ -333,7 +348,7 @@ async def d2t_command(client, message: Message):
         custom_file_name += '.txt'
 
     # Step 7: Create the output file
-    generated_file = await create_txt_file(selected_dates, date_links, custom_file_name)
+    generated_file = await create_txt_file(selected_dates, date_links, undated_links, custom_file_name)
 
     # Step 8: Send the generated file
     await client.send_document(
@@ -341,7 +356,6 @@ async def d2t_command(client, message: Message):
         document=generated_file,
         caption=f"🎉 *Your file is ready!*\n📤 File: `{custom_file_name}`"
     )
-
 
 
 #======================Text To Txt====================#
