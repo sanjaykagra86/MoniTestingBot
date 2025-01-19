@@ -1134,28 +1134,39 @@ async def moni_handler(client: Client, m: Message):
             res = "UN"
     except Exception:
             res = "UN"
-    
-    
+        
 
-    await editable.edit("**Enter Your Name or send `de` for use default**")
+    # Prompt user to enter their name
+    await editable.edit(
+        "**Please enter your name, or type 'de' to use the default name:**"
+    )
 
-    # Listen for the user's response
+    # Wait for the user's input
     input3: Message = await bot.listen(editable.chat.id)
 
-    # Get the raw text from the user's message
-    raw_text3 = input3.text
+    # Process the user's input
+    if input3.text.lower() == "de":  # If user types 'de'
+        CR = "@SanjayKagra86🩷"  # Default value
+    else:  # If user enters their name
+        CR = input3.text
 
-    # Delete the user's message after reading it
+    # Delete the user's message (optional)
     await input3.delete(True)
 
-    # Default credit message
-    credit = "️ ⁪⁬⁮⁮⁮"
-    if raw_text3 == 'de':
-        CR = '@SanjayKagra86🩷'
-    elif raw_text3:
-        CR = raw_text3
-    else:
-        CR = credit
+    # Predefined button URL
+    button_url = "https://t.me/Delhi_Police_Constable_Batch_Rwa"
+
+    # Send the message with a beautiful button
+    await editable.edit(
+        f"✨ **Here is your selected name:**\n\n`{CR}`\n\n🔗 Click the button below for more details:",
+        reply_markup=InlineKeyboardMarkup(
+            [
+                [InlineKeyboardButton(f"🌟 {CR}", url=button_url)]  # Button text = user's name
+            ]
+        )
+    )
+    
+    
    
     await editable.edit("🌄 Now send the Thumb url if don't want thumbnail send no ")
     input6 = message = await bot.listen(editable.chat.id)
