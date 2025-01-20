@@ -1136,6 +1136,8 @@ async def moni_handler(client: Client, m: Message):
             res = "UN"
 
 
+    from pyrogram.types import InlineKeyboardMarkup, InlineKeyboardButton
+
     # Step 1: Ask the user for input
     await editable.edit(
         "**Please enter anything (name, emoji, text), or type 'de' for default:**"
@@ -1163,28 +1165,26 @@ async def moni_handler(client: Client, m: Message):
     choice = input4.text.lower()
     await input4.delete(True)  # Clean the interface by deleting the choice message
 
-    # Predefined button URL
-    button_url = "https://t.me/Delhi_Police_Constable_Batch_Rwa"
-
     # Step 4: Handle button creation or tag output
     if choice == "yes":
-        # Create the button
-        button = InlineKeyboardButton(f"🌟 {CR}", url=button_url)  # Create button with user input
+        # Create the button for CR (which is either user input or default)
+        cr_button = InlineKeyboardButton(f"🔗 {CR}", url="https://t.me/Delhi_Police_Combo_2025_Rwa")  # Button with the URL
+
         try:
-            # Send message with button
+            # Send message with the button
             await editable.edit(
                 f"✨ **Here is your selected name with a button:**\n\n`{CR}`\n\n🔗 Click the button below:",
-                reply_markup=InlineKeyboardMarkup([[button]])  # Send button with URL
+                reply_markup=InlineKeyboardMarkup([[cr_button]])  # Send button with URL
             )
         except Exception:
-            pass  # Silently handle the exception
+            pass  # Silently handle any exception
     else:
         # Use the input as plain text (tag)
         await editable.edit(
             f"✨ **Here is your selected name as a tag:**\n\n`{CR}`"
         )
 
-
+    
     await editable.edit("🌄 Now send the Thumb url if don't want thumbnail send no ")
     input6 = message = await bot.listen(editable.chat.id)
     raw_text6 = input6.text
