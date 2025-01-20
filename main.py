@@ -1134,37 +1134,55 @@ async def moni_handler(client: Client, m: Message):
             res = "UN"
     except Exception:
             res = "UN"
-        
 
-    # Prompt user to enter any name or text
+
+    # Step 1: Ask the user for input
     await editable.edit(
-        "**Please enter anything (name, emoji, text) or type 'de' to use the default option:**"
+        "**Please enter anything (name, emoji, text), or type 'de' for default:**"
     )
 
-    # Wait for user's input
+    # Wait for user's input (name or text)
     input3: Message = await bot.listen(editable.chat.id)
+    user_input = input3.text  # Capture the user's input
 
-    # Process user input
-    if input3.text.lower() == "de":  # If the user types 'de'
+    # Step 2: Set the value based on user input or default
+    if user_input.lower() == 'de':
         CR = "@SanjayKagra86🩷"  # Default value
-    else:  # Take user's input as it is
-        CR = input3.text
+    else:
+        CR = user_input  # Use user input as the name
 
-    # Delete the user's message (optional, for cleaner interface)
-    await input3.delete(True)
+    await input3.delete(True)  # Delete the user's message for clean interface
+
+    # Step 3: Ask the user if they want to enable the button
+    await editable.edit(
+        f"**You entered:** `{CR}`\n\nDo you want to enable a button? Send `yes` to enable or `no` to skip."
+    )
+
+    # Wait for user's choice (yes or no)
+    input4: Message = await bot.listen(editable.chat.id)
+    choice = input4.text.lower()
+    await input4.delete(True)  # Clean the interface by deleting the choice message
 
     # Predefined button URL
     button_url = "https://t.me/Delhi_Police_Constable_Batch_Rwa"
 
-    # Send the message with the button
-    await editable.edit(
-        f"✨ **Here is what you selected:**\n\n`{CR}`\n\n🔗 Click the button below:",
-        reply_markup=InlineKeyboardMarkup(
-            [
-                [InlineKeyboardButton(CR, url=button_url)]  # Button text = user's input
-            ]
+    # Step 4: Handle button creation or tag output
+    if choice == "yes":
+        # Create the button
+        button = InlineKeyboardButton(f"🌟 {CR}", url=button_url)  # Create button with user input
+        try:
+            # Send message with button
+            await editable.edit(
+                f"✨ **Here is your selected name with a button:**\n\n`{CR}`\n\n🔗 Click the button below:",
+                reply_markup=InlineKeyboardMarkup([[button]])  # Send button with URL
+            )
+        except Exception:
+            pass  # Silently handle the exception
+    else:
+        # Use the input as plain text (tag)
+        await editable.edit(
+            f"✨ **Here is your selected name as a tag:**\n\n`{CR}`"
         )
-    )
 
 
     await editable.edit("🌄 Now send the Thumb url if don't want thumbnail send no ")
