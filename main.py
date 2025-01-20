@@ -1136,54 +1136,45 @@ async def moni_handler(client: Client, m: Message):
             res = "UN"
 
 
-    from pyrogram.types import InlineKeyboardMarkup, InlineKeyboardButton
+    await editable.edit("**Do you want to enable hyperlink mode? Send `yes` for hyperlink or `no` for plain text.**")
 
-    # Step 1: Ask the user for input
-    await editable.edit(
-        "**Please enter anything (name, emoji, text), or type 'de' for default:**"
-    )
-
-    # Wait for user's input (name or text)
+    # Listen for the user's response (hyperlink preference)
     input3: Message = await bot.listen(editable.chat.id)
-    user_input = input3.text  # Capture the user's input
+    hyperlink_response = input3.text.strip().lower()
 
-    # Step 2: Set the value based on user input or default
-    if user_input.lower() == 'de':
-        CR = "@SanjayKagra86🩷"  # Default value
+    # Delete the user's message after reading it
+    await input3.delete()
+
+    # Ask for the user's name
+    await editable.edit("**Enter Your Name or send `de` for default name**")
+    input_name: Message = await bot.listen(editable.chat.id)
+    raw_text3 = input_name.text.strip()
+
+    # Delete the user's message after reading it
+    await input_name.delete()
+
+    # Default values
+    default_url = "https://t.me/Delhi_Police_Combo_2025_Rwa"
+    default_name = "@SanjayKagra86🩷"  # Default name if user types 'de' or 'De'
+
+    # Final credit generation
+    if hyperlink_response == 'yes':
+        if raw_text3.lower() == 'de':
+            CR = f"[{default_name}]({default_url})"  # Hyperlink with default name
+        elif raw_text3:
+            CR = f"[{raw_text3}]({default_url})"  # Hyperlink with user input
+        else:
+            CR = f"[{default_name}]({default_url})"  # Default name if input is empty
     else:
-        CR = user_input  # Use user input as the name
+        if raw_text3.lower() == 'de':
+            CR = default_name  # Plain text with default name
+        elif raw_text3:
+            CR = raw_text3  # Plain text with user input
+        else:
+            CR = default_name  # Default name if input is empty
 
-    await input3.delete(True)  # Delete the user's message for clean interface
-
-    # Step 3: Ask the user if they want to enable the button
-    await editable.edit(
-        f"**You entered:** `{CR}`\n\nDo you want to enable a button? Send `yes` to enable or `no` to skip."
-    )
-
-    # Wait for user's choice (yes or no)
-    input4: Message = await bot.listen(editable.chat.id)
-    choice = input4.text.lower()
-    await input4.delete(True)  # Clean the interface by deleting the choice message
-
-    # Step 4: Handle button creation or tag output
-    if choice == "yes":
-        # Create the button for CR (which is either user input or default)
-        cr_button = InlineKeyboardButton(f"🔗 {CR}", url="https://t.me/Delhi_Police_Combo_2025_Rwa")  # Button with the URL
-
-        try:
-            # Send message with the button
-            await editable.edit(
-                f"✨ **Here is your selected name with a button:**\n\n`{CR}`\n\n🔗 Click the button below:",
-                reply_markup=InlineKeyboardMarkup([[cr_button]])  # Send button with URL
-            )
-        except Exception:
-            pass  # Silently handle any exception
-    else:
-        # Use the input as plain text (tag)
-        await editable.edit(
-            f"✨ **Here is your selected name as a tag:**\n\n`{CR}`"
-        )
-
+    # Send the final result
+    await editable.edit(f"Your selected credit: {CR}")
     
     await editable.edit("🌄 Now send the Thumb url if don't want thumbnail send no ")
     input6 = message = await bot.listen(editable.chat.id)
