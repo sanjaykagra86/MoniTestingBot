@@ -220,149 +220,106 @@ async def add_channel(client, message: Message):
 
 #===================RWA SPECIAL FUNCTION====================
 
-@bot.on_message(filters.command("d2t"))
-async def d2t_handler(client: Client, message: Message):
+# Helper Function to read the uploaded file and extract data
+def parse_file(file_content):
+    """Parse the file to extract dates, video links, and PDF links."""
+    date_pattern = r"\d{2}-\d{2}-\d{4}"  # Matches dates in DD-MM-YYYY format
+    video_pattern = r"(https?://\S+\.m3u8)"
+    pdf_pattern = r"(https?://\S+\.pdf)"
+
+    parsed_data = {}
+    lines = file_content.splitlines()
+    current_date = None
+
+    for line in lines:
+        if re.search(date_pattern, line):
+            current_date = re.search(date_pattern, line).group()
+            if current_date not in parsed_data:
+                parsed_data[current_date] = {"videos": [], "pdfs": []}
+        elif re.search(video_pattern, line):
+            if current_date:
+                parsed_data[current_date]["videos"].append(line)
+        elif re.search(pdf_pattern, line):
+            if current_date:
+                parsed_data[current_date]["pdfs"].append(line)
+
+    return parsed_data
+
+# Helper function to generate filtered output based on selected dates
+def generate_filtered_output(selected_dates, parsed_data):
+    """Generate the filtered output based on selected dates."""
+    output = []
+    for date in selected_dates:
+        if date in parsed_data:
+            output.append(f"\n**{date}**")
+            for video in parsed_data[date]["videos"]:
+                output.append(video)
+            for pdf in parsed_data[date]["pdfs"]:
+                output.append(pdf)
+    return "\n".join(output)
+
+
+@app.on_message(filters.command("d2t") & filters.private)
+async def d2t_command(client, message: Message):
     user_id = str(message.from_user.id)
     subscription_data = read_subscription_data()
 
-    # Editable message for subscription check
-    msg = await message.reply_text("🔄 Checking your subscription...")
+    # Check if user is a premium user
     if not any(user[0] == user_id for user in subscription_data):
-        await msg.edit_text(
-            "🚫 You are not a premium user.\n\n"
-            "🔑 Please contact my admin at: @SanjayKagra86 for subscription details."
+        await message.reply_text(
+            "🚫 **You are not a premium user.**\n\n"
+            "🔑 Please contact my admin at: **@SanjayKagra86** for subscription details."
         )
         return
+    
+    # Step 1: Prompt user to upload a .txt file
+    await message.reply("📂 **Step 1:** Please upload the `.txt` file containing dates and links.")
+    txt_message = await app.listen(message.chat.id, filters.document)
 
-    # Ask user to upload a .txt file
-    await msg.edit_text(
-        "📄 Please upload a .txt file containing titles, dates, and video/PDF links.\n\n"
-        "The file should include links in the following format:\n"
-        "- Videos: [Video Link].m3u8 (just above a PDF link)\n"
-        "- PDFs: [PDF Link] with a date above it."
+    # Step 2: Download and analyze the file
+    file_path = await txt_message.download()
+    with open(file_path, "r") as f:
+        file_content = f.read()
+    parsed_data = parse_file(file_content)
+    input_filename = os.path.splitext(txt_message.document.file_name)[0]
+    os.remove(file_path)
+
+    # Step 3: Display available dates and prompt for date selection
+    available_dates = list(parsed_data.keys())
+    if not available_dates:
+        await message.reply("⚠️ No valid dates found in the file.")
+        return
+
+    await message.reply(
+        f"📅 **Step 2:** Dates found in your file:\n\n" +
+        f"`{', '.join(available_dates)}`\n\n" +
+        "🖊 **Select a date or multiple dates** (use `&` to separate multiple dates).\n\n" +
+        "💡 Example: `01-01-2025 & 02-01-2025`"
+    )
+    date_message = await app.listen(message.chat.id)
+    selected_dates = [date.strip() for date in date_message.text.split("&")]
+
+    # Step 4: Ask for output file name
+    await message.reply(
+        "📂 **Step 3:** What should be the name of the output file?\n\n" +
+        "💡 Reply with:\n" +
+        "- `d` to use the same name as the input file.\n" +
+        "- Any other name to use a custom filename."
+    )
+    filename_message = await app.listen(message.chat.id)
+    output_filename = (
+        f"{input_filename}.txt"
+        if filename_message.text.strip().lower() == "d"
+        else f"{filename_message.text.strip()}.txt"
     )
 
-    # Wait for user to send a file
-    file_message = await client.listen(message.chat.id, filters=filters.document)
+    # Step 5: Generate and send the filtered file
+    output_text = generate_filtered_output(selected_dates, parsed_data)
+    with open(output_filename, "w") as f:
+        f.write(output_text)
 
-    if not file_message.document or not file_message.document.file_name.endswith('.txt'):
-        await msg.edit_text("❌ Please send a valid .txt file.")
-        return
-
-    # Download the .txt file
-    file_path = await client.download_media(file_message)
-    file_name_input = file_message.document.file_name  # Get input file name
-    base_name, ext = os.path.splitext(file_name_input)  # Split file name from extension
-
-    # Read and analyze the .txt file
-    with open(file_path, 'r') as file:
-        content = file.readlines()  # Read file line by line
-
-    # Regex patterns for videos, PDFs, and dates
-    video_pattern = r'(http[s]?://[^\s]+\.m3u8)'
-    pdf_pattern = r'(http[s]?://[^\s]+\.pdf)'
-    date_pattern = r'(\d{4}-\d{2}-\d{2})'  # Extract yyyy-mm-dd format
-
-    # Store PDFs and their associated videos
-    pdf_video_mapping = {}
-    previous_video_link = None
-
-    # Iterate through lines to associate videos with PDFs
-    for line in content:
-        line = line.strip()
-        if re.search(video_pattern, line):  # If it's a video link
-            previous_video_link = line  # Save this as the previous video link
-        elif re.search(pdf_pattern, line):  # If it's a PDF link
-            pdf_link = line
-            date_match = re.search(date_pattern, pdf_link)  # Extract date from PDF link
-            if date_match:
-                date = date_match.group(1)
-                pdf_video_mapping[date] = pdf_video_mapping.get(date, [])
-                pdf_video_mapping[date].append((previous_video_link, pdf_link))  # Map video to PDF
-                previous_video_link = None  # Reset after associating with a PDF
-
-    # Extract all available dates and format them
-    available_dates = sorted(pdf_video_mapping.keys())
-    available_dates_formatted = [datetime.strptime(date, "%Y-%m-%d").strftime("📅 %d-%m-%Y") for date in available_dates]
-
-    # Show available dates to the user and ask for selection
-    if available_dates_formatted:
-        await msg.edit_text(
-            f"📅 **Available Dates Found:**\n\n"
-            f"{', '.join(available_dates_formatted)}\n\n"
-            "🔘 **Select one or more dates** (separate multiple dates with `&`)."
-        )
-    else:
-        await msg.edit_text("❌ No dates found in the file.")
-        return
-
-    # Wait for user to input selected dates
-    selected_dates_message = await client.listen(message.chat.id)
-    selected_dates = selected_dates_message.text.strip().split('&')
-
-    # Convert selected dates back to yyyy-mm-dd format
-    selected_dates = [
-        datetime.strptime(date.strip(), "📅 %d-%m-%Y").strftime("%Y-%m-%d")
-        for date in selected_dates if "📅" in date
-    ]
-
-    # Filter content based on selected dates
-    filtered_content = []
-    for date in selected_dates:
-        if date in pdf_video_mapping:
-            for video, pdf in pdf_video_mapping[date]:
-                if video:
-                    filtered_content.append(f"{video}\n")
-                filtered_content.append(f"{pdf}\n")
-
-    # Check if filtered content is empty before writing the file
-    if not filtered_content:
-        await msg.edit_text("❌ No content to write to the file. Please check your filters or try again.")
-        return
-
-    # Ask for a name for the output .txt file
-    await msg.edit_text(
-        f"✏️ **Enter a name for the output file** (or type 'd' for the default name: `{base_name}`):"
-    )
-
-    file_name_message = await client.listen(message.chat.id)
-    file_name = file_name_message.text.strip()
-
-    if file_name.lower() == 'd':
-        file_name = base_name  # Use the same name as input file
-
-    file_name_with_extension = f"{file_name}.txt"
-
-    # Specify the directory where the output file will be saved
-    output_dir = "/app/outputs/"
-    os.makedirs(output_dir, exist_ok=True)  # Create the directory if it doesn't exist
-
-    # Full path for the output file
-    output_file_path = os.path.join(output_dir, file_name_with_extension)
-
-    # Write the filtered content to the output file
-    try:
-        with open(output_file_path, 'w') as output_file:
-            output_file.writelines(filtered_content)
-        
-        # Check if the file was written correctly and is not empty
-        if os.path.getsize(output_file_path) == 0:
-            await msg.edit_text("❌ The output file is empty after writing. Please check the content or try again.")
-            return
-
-    except Exception as e:
-        await msg.edit_text(f"❌ An error occurred while writing the file: {str(e)}")
-        return
-
-    # Send the output file to the user
-    await msg.edit_text("✨ **Processing completed! Sending your file...**")
-    await message.reply_document(
-        document=output_file_path,
-        caption=f"✨ **Here is your filtered file:** `{file_name_with_extension}`\n\nEnjoy! 🎉"
-    )
-
-    # Remove the file after sending
-    os.remove(output_file_path)
+    await message.reply_document(output_filename, caption="Here is your filtered `.txt` file.")
+    os.remove(output_filename)
 
 #=================TEXT TO TXT======================
 
