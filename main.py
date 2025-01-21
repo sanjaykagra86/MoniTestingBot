@@ -236,7 +236,7 @@ async def d2t_handler(client: Client, message: Message):
     await message.reply_text(
         "📄 Please upload a .txt file containing titles, dates, and video/PDF links.\n\n"
         "The file should include links in the following format:\n"
-        "- Videos: [Video Link].m3u8\n"
+        "- Videos: [Video Link].m3u8 (just above a PDF link)\n"
         "- PDFs: [PDF Link] with a date above it."
     )
 
@@ -254,21 +254,33 @@ async def d2t_handler(client: Client, message: Message):
 
     # Read and analyze the .txt file
     with open(file_path, 'r') as file:
-        content = file.read()
+        content = file.readlines()  # Read file line by line
 
-    # Extract video links and pdf links
-    video_pattern = r'((http[s]?://[^\s]+\.m3u8))'
-    pdf_pattern = r'((http[s]?://[^\s]+\.pdf))'
-
-    videos = re.findall(video_pattern, content)
-    pdfs = re.findall(pdf_pattern, content)
-
-    # Extract dates from PDF links (dates are embedded in PDF URLs)
+    # Regex patterns for videos, PDFs, and dates
+    video_pattern = r'(http[s]?://[^\s]+\.m3u8)'
+    pdf_pattern = r'(http[s]?://[^\s]+\.pdf)'
     date_pattern = r'(\d{2}-\d{2}-\d{4})'
-    pdf_dates = re.findall(date_pattern, ' '.join(pdfs))  # Extract dates from all PDF URLs
 
-    # Remove duplicates and sort dates
-    available_dates = sorted(set(pdf_dates))
+    # Store PDFs and their associated videos
+    pdf_video_mapping = {}
+    previous_video_link = None
+
+    # Iterate through lines to associate videos with PDFs
+    for line in content:
+        line = line.strip()
+        if re.search(video_pattern, line):  # If it's a video link
+            previous_video_link = line  # Save this as the previous video link
+        elif re.search(pdf_pattern, line):  # If it's a PDF link
+            pdf_link = line
+            date_match = re.search(date_pattern, pdf_link)  # Extract date from PDF link
+            if date_match:
+                date = date_match.group(1)
+                pdf_video_mapping[date] = pdf_video_mapping.get(date, [])
+                pdf_video_mapping[date].append((previous_video_link, pdf_link))  # Map video to PDF
+                previous_video_link = None  # Reset after associating with a PDF
+
+    # Extract all available dates
+    available_dates = sorted(pdf_video_mapping.keys())
 
     # Show available dates to the user and ask for selection
     if available_dates:
@@ -284,24 +296,16 @@ async def d2t_handler(client: Client, message: Message):
     selected_dates_message = await client.listen(message.chat.id)
     selected_dates = selected_dates_message.text.strip().split('&')
 
-    # Filter and display content based on selected dates
+    # Filter content based on selected dates
     filtered_content = []
     selected_dates = [date.strip() for date in selected_dates if date.strip() in available_dates]
 
     for date in selected_dates:
-        # Add the original content without changing titles
-        for line in content.splitlines():
-            if date in line:
-                filtered_content.append(line + "\n")
-
-        # Add the corresponding videos related to that date
-        for video in videos:
-            filtered_content.append(f"{video[0]}\n")
-
-        # Add the PDF links for the selected date
-        for pdf_link in pdfs:
-            if date in pdf_link:
-                filtered_content.append(f"{pdf_link}\n")
+        if date in pdf_video_mapping:
+            for video, pdf in pdf_video_mapping[date]:
+                if video:
+                    filtered_content.append(f"{video}\n")
+                filtered_content.append(f"{pdf}\n")
 
     # Ask for a name for the output .txt file
     await message.reply_text(
@@ -319,7 +323,7 @@ async def d2t_handler(client: Client, message: Message):
     # Write the filtered content to a new .txt file
     output_file_path = f"/path/to/save/{file_name_with_extension}"
     with open(output_file_path, 'w') as output_file:
-        output_file.write(''.join(filtered_content))
+        output_file.writelines(filtered_content)
 
     # Send the output file to the user
     await message.reply_document(
