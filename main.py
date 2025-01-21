@@ -325,7 +325,7 @@ async def d2t_handler(client: Client, message: Message):
         f"✏️ **Enter a name for the output file** (or type 'd' for the default name: `{base_name}`):"
     )
 
-    file_name_message = await client.listen(mepath))e.chat.id)
+    file_name_message = await client.listen(message.chat.id)
     file_name = file_name_message.text.strip()
 
     if file_name.lower() == 'd':
