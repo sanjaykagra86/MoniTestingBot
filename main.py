@@ -223,7 +223,7 @@ async def add_channel(client, message: Message):
 # Helper Function to read the uploaded file and extract data
 def parse_file(file_content):
     """Parse the file to extract dates, video links, and PDF links."""
-    date_pattern = r"\d{2}-\d{2}-\d{4}"  # Matches dates in DD-MM-YYYY format
+    date_pattern = r"\d{4}-\d{2}-\d{2}"  # Matches dates in YYYY-MM-DD format
     video_pattern = r"(https?://\S+\.m3u8)"
     pdf_pattern = r"(https?://\S+\.pdf)"
 
@@ -232,8 +232,13 @@ def parse_file(file_content):
     current_date = None
 
     for line in lines:
+        # Clean extra spaces
+        line = line.strip()
+        
+        # Match date pattern and log if found
         if re.search(date_pattern, line):
             current_date = re.search(date_pattern, line).group()
+            print(f"Found date: {current_date}")  # Log found dates
             if current_date not in parsed_data:
                 parsed_data[current_date] = {"videos": [], "pdfs": []}
         elif re.search(video_pattern, line):
@@ -272,8 +277,8 @@ async def d2t_command(client, message: Message):
         return
     
     # Step 1: Prompt user to upload a .txt file
-    await message.reply("📂 **Step 1:** Please upload the `.txt` file containing dates and links.")
-    txt_message = await bot.listen(message.chat.id, filters.document)
+    txt_message = await message.reply_text("📂 **Step 1:** Please upload the `.txt` file containing dates and links.")
+    txt_message = await client.listen(message.chat.id, filters.document)
 
     # Step 2: Download and analyze the file
     file_path = await txt_message.download()
@@ -289,23 +294,24 @@ async def d2t_command(client, message: Message):
         await message.reply("⚠️ No valid dates found in the file.")
         return
 
-    await message.reply(
+    dates_message = await message.reply(
         f"📅 **Step 2:** Dates found in your file:\n\n" +
         f"`{', '.join(available_dates)}`\n\n" +
         "🖊 **Select a date or multiple dates** (use `&` to separate multiple dates).\n\n" +
         "💡 Example: `01-01-2025 & 02-01-2025`"
     )
-    date_message = await bot.listen(message.chat.id)
+
+    date_message = await client.listen(message.chat.id)
     selected_dates = [date.strip() for date in date_message.text.split("&")]
 
     # Step 4: Ask for output file name
-    await message.reply(
+    filename_message = await message.reply(
         "📂 **Step 3:** What should be the name of the output file?\n\n" +
         "💡 Reply with:\n" +
         "- `d` to use the same name as the input file.\n" +
         "- Any other name to use a custom filename."
     )
-    filename_message = await bot.listen(message.chat.id)
+    filename_message = await client.listen(message.chat.id)
     output_filename = (
         f"{input_filename}.txt"
         if filename_message.text.strip().lower() == "d"
