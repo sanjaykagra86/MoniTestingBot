@@ -241,9 +241,13 @@ def parse_file(file_content):
             print(f"Found date: {current_date}")  # Log found dates
             if current_date not in parsed_data:
                 parsed_data[current_date] = {"videos": [], "pdfs": []}
+        
+        # Match video links and add them under the current date
         elif re.search(video_pattern, line):
             if current_date:
                 parsed_data[current_date]["videos"].append(line)
+        
+        # Match PDF links and add them under the current date
         elif re.search(pdf_pattern, line):
             if current_date:
                 parsed_data[current_date]["pdfs"].append(line)
@@ -256,6 +260,8 @@ def generate_filtered_output(selected_dates, parsed_data):
     output = []
     for date in selected_dates:
         if date in parsed_data:
+            output.append(f"\n**{date}**")  # Add date as a header
+            # Add all videos first, then the PDFs
             for video in parsed_data[date]["videos"]:
                 output.append(video)
             for pdf in parsed_data[date]["pdfs"]:
@@ -298,7 +304,7 @@ async def d2t_command(client, message: Message):
         f"📅 **Step 2:** Dates found in your file:\n\n" +
         f"`{', '.join(available_dates)}`\n\n" +
         "🖊 **Select a date or multiple dates** (use `&` to separate multiple dates).\n\n" +
-        "💡 Example: `01-01-2025 & 02-01-2025`"
+        "💡 Example: `2025-01-15 & 2025-01-16`"
     )
 
     date_message = await client.listen(message.chat.id)
