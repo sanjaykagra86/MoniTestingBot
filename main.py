@@ -221,10 +221,10 @@ async def add_channel(client, message: Message):
 
 @bot.on_message(filters.command("d2t"))
 async def d2t_handler(client: Client, message: Message):
+    # Step 1: Check if the user is a premium user
     user_id = str(message.from_user.id)
     subscription_data = read_subscription_data()
 
-    # Check if the user is a premium user
     if not any(user[0] == user_id for user in subscription_data):
         await message.reply_text(
             "🚫 **You are not a premium user.**\n\n"
@@ -232,68 +232,90 @@ async def d2t_handler(client: Client, message: Message):
         )
         return
 
-    # Step 1: Send a message asking the user to upload a .txt file
+    # Step 2: Ask the user to upload a `.txt` file
     await message.reply("📂 **Please send a `.txt` file for date analysis.**\n"
-                        "➡️ Make sure the file contains URLs with dates and links to filter.")
+                        "➡️ Ensure the file contains URLs with dates and links to filter.")
 
-    # Step 2: Wait for the user to upload a file
+    # Step 3: Wait for the user to upload a `.txt` file
     response = await client.listen(message.chat.id)
-    
-    # Step 3: Check if the uploaded file is valid
+
+    # Step 4: Validate the uploaded file
     if not response.document or not response.document.file_name.endswith(".txt"):
         await message.reply("❌ **Please upload a valid `.txt` file to proceed!**")
         return
 
-    # Step 4: Download the file
+    # Step 5: Download the file and read its content
     file_path = await response.document.download()
     with open(file_path, "r") as file:
         file_content = file.read()
 
-    # Step 5: Ask the user for the date(s) they want to filter by
+    # Step 6: Extract unique dates from the file
+    dates = extract_dates(file_content)
+
+    if not dates:
+        await message.reply("❌ **No dates found in the file!**")
+        return
+
+    # Step 7: Show extracted dates to the user for selection
     await message.reply(
-        "📅 **Please enter the date(s) you want to filter!**\n"
-        "➡️ Use format `YYYY-MM-DD`.\n"
-        "➡️ For multiple dates, separate them with `&`.\n\n"
-        "Example: `2025-01-16 & 2025-01-17`"
+        f"📂 *Your file has been analyzed!*\n\n"
+        f"We found the following dates:\n\n" + "\n".join(dates) +  # Display all available dates
+        "\n\n🔹 **Reply with the date(s) you'd like to extract links for.**\n"
+        "🔸 **Use `&` for multiple dates.**"
     )
 
-    # Step 6: Capture the user's date selection
-    user_response = await client.listen(message.chat.id)
-    selected_dates = user_response.text.split("&")  # Split multiple dates
-
-    # Step 7: Process the content based on the selected dates
-    await message.reply("⏳ **Processing your file... Please wait!**")
-    filtered_content = await analyze_txt_file(file_content, selected_dates)
-
-    # Step 8: Ask the user for a filename
+    # Step 8: Ask the user for the output filename
     await message.reply(
-        "📂 **What should be the name of the output file?**\n"
-        "✅ Reply `yes` to keep the same name as the uploaded file.\n"
-        "✏️ Or, type a new name (with or without `.txt`)."
+        f"📂 **What should be the name of the output file?**\n"
+        f"➡️ Type `d` to keep the same name as the uploaded file: `{response.document.file_name}`.\n"
+        f"✏️ Or, type a new name (with or without `.txt`)."
     )
 
-    # Step 9: Capture the filename input
-    filename_response = await client.listen(message.chat.id)
-    if filename_response.text.lower() == "yes":
-        filename = response.document.file_name
-    else:
-        filename = filename_response.text
-        if not filename.endswith(".txt"):
-            filename += ".txt"
+# Helper function to extract dates from the file content
+def extract_dates(file_content):
+    """
+    Extracts unique dates from the given file content.
+    """
+    pattern_date = r"\b\d{4}-\d{2}-\d{2}\b"
+    dates = set(re.findall(pattern_date, file_content))  # Using set to avoid duplicates
+    return sorted(dates)
 
-    # Step 10: Save the filtered content to the new file
-    with open(filename, "w") as output_file:
-        output_file.write(filtered_content)
+# Handling the user's response with selected dates (callback query handler)
+@bot.on_callback_query(filters.regex(r"^select_date:"))
+async def handle_date_selection(client: Client, callback_query: Message):
+    selected_date = callback_query.data.split(":")[1]
 
-    # Step 11: Send the output file back to the user
-    await client.send_document(
-        chat_id=message.chat.id,
-        document=filename,
-        caption="✅ **Here is your filtered data!**\n"
-                "✨ Processed with care by `Bot Made By 𝄟✮͢🦋⃟≛⃝m✮⃝oni🩷`"
+    # Add the selected date to the list of selected dates
+    if selected_date not in selected_dates:
+        selected_dates.append(selected_date)
+
+    # Step 9: Confirm the selection
+    await callback_query.answer(f"Selected date: {selected_date}", show_alert=True)
+
+    # Step 10: Update the message with the selected dates
+    await callback_query.message.edit(
+        f"📅 **You have selected the following dates: {', '.join(selected_dates)}.**\n"
+        "➡️ Click 'Select All' to select all dates, or continue with filtering."
     )
 
+# Handle "Select All" button click
+@bot.on_callback_query(filters.regex(r"^select_all"))
+async def handle_select_all(client: Client, callback_query: Message):
+    global selected_dates
 
+    # Mark all dates as selected
+    selected_dates = extract_dates(file_content)  # Use the dates from the file
+
+    # Step 11: Confirm all dates are selected
+    await callback_query.answer(f"All dates have been selected: {', '.join(selected_dates)}", show_alert=True)
+
+    # Step 12: Update the message
+    await callback_query.message.edit(
+        f"📅 **You have selected all dates: {', '.join(selected_dates)}.**\n"
+        "➡️ Proceeding with filtering..."
+    )
+
+# Additional logic for processing the filtered content (as in earlier steps)
 async def analyze_txt_file(file_content, selected_dates):
     """
     Analyzes the provided file content, filters the content by the selected dates,
