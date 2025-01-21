@@ -273,7 +273,7 @@ async def d2t_command(client, message: Message):
     
     # Step 1: Prompt user to upload a .txt file
     await message.reply("📂 **Step 1:** Please upload the `.txt` file containing dates and links.")
-    txt_message = await app.listen(message.chat.id, filters.document)
+    txt_message = await bot.listen(message.chat.id, filters.document)
 
     # Step 2: Download and analyze the file
     file_path = await txt_message.download()
@@ -295,7 +295,7 @@ async def d2t_command(client, message: Message):
         "🖊 **Select a date or multiple dates** (use `&` to separate multiple dates).\n\n" +
         "💡 Example: `01-01-2025 & 02-01-2025`"
     )
-    date_message = await app.listen(message.chat.id)
+    date_message = await bot.listen(message.chat.id)
     selected_dates = [date.strip() for date in date_message.text.split("&")]
 
     # Step 4: Ask for output file name
@@ -305,7 +305,7 @@ async def d2t_command(client, message: Message):
         "- `d` to use the same name as the input file.\n" +
         "- Any other name to use a custom filename."
     )
-    filename_message = await app.listen(message.chat.id)
+    filename_message = await bot.listen(message.chat.id)
     output_filename = (
         f"{input_filename}.txt"
         if filename_message.text.strip().lower() == "d"
