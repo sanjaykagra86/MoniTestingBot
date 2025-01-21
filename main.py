@@ -221,133 +221,101 @@ async def add_channel(client, message: Message):
 
 @bot.on_message(filters.command("d2t"))
 async def d2t_handler(client: Client, message: Message):
-    # Step 1: Check if the user is a premium user
     user_id = str(message.from_user.id)
     subscription_data = read_subscription_data()
 
+    # Check if the user is a premium user
     if not any(user[0] == user_id for user in subscription_data):
         await message.reply_text(
-            "🚫 **You are not a premium user.**\n\n"
-            "🔑 Please contact my admin at: **@SanjayKagra86** for subscription details."
+            "🚫 You are not a premium user.\n\n"
+            "🔑 Please contact my admin at: @SanjayKagra86 for subscription details."
         )
         return
 
-    # Step 2: Ask the user to upload a `.txt` file
-    await message.reply("📂 **Please send a `.txt` file for date analysis.**\n"
-                        "➡️ Ensure the file contains URLs with dates and links to filter.")
+    # Ask user to upload a .txt file
+    await message.reply_text(
+        "📄 Please upload a .txt file containing titles, dates, and video/PDF links.\n\n"
+        "The file should include links in the following format:\n"
+        "- Videos: [Video Link].m3u8\n"
+        "- PDFs: [PDF Link] with a date above it."
+    )
 
-    # Step 3: Wait for the user to upload a `.txt` file
-    response = await client.listen(message.chat.id)
+    # Wait for user to send a file
+    file_message = await client.listen(message.chat.id, filters=filters.document)
 
-    # Step 4: Validate the uploaded file
-    if not response.document or not response.document.file_name.endswith(".txt"):
-        await message.reply("❌ **Please upload a valid `.txt` file to proceed!**")
+    if not file_message.document or not file_message.document.file_name.endswith('.txt'):
+        await message.reply_text("❌ Please send a valid .txt file.")
         return
 
-    # Step 5: Download the file and read its content
-    file_path = await response.document.download()
-    with open(file_path, "r") as file:
-        file_content = file.read()
+    # Download the .txt file
+    file_path = await client.download_media(file_message)
+    
+    # Read and analyze the .txt file
+    with open(file_path, 'r') as file:
+        content = file.read()
 
-    # Step 6: Extract unique dates from the file
-    dates = extract_dates(file_content)
+    # Extract dates, video links, and pdf links
+    date_pattern = r'(\d{2}-\d{2}-\d{4})'
+    video_pattern = r'((http[s]?://[^\s]+\.m3u8))'
+    pdf_pattern = r'((http[s]?://[^\s]+\.pdf))'
 
-    if not dates:
-        await message.reply("❌ **No dates found in the file!**")
-        return
+    dates = re.findall(date_pattern, content)
+    videos = re.findall(video_pattern, content)
+    pdfs = re.findall(pdf_pattern, content)
 
-    # Step 7: Show extracted dates to the user for selection
-    await message.reply(
-        f"📂 *Your file has been analyzed!*\n\n"
-        f"We found the following dates:\n\n" + "\n".join(dates) +  # Display all available dates
-        "\n\n🔹 **Reply with the date(s) you'd like to extract links for.**\n"
-        "🔸 **Use `&` for multiple dates.**"
+    # Group PDFs by their dates
+    pdf_date_mapping = {}
+    for pdf in pdfs:
+        date_match = re.search(r'(\d{2}-\d{2}-\d{4})', pdf[0])
+        if date_match:
+            pdf_date_mapping[date_match.group(1)] = pdf[0]
+
+    # Create a list of available dates to display to the user
+    available_dates = sorted(set(dates))
+
+    # Show available dates to the user and ask for selection
+    await message.reply_text(
+        f"📅 Available dates found: {', '.join(available_dates)}\n\n"
+        "🔘 Please select one or more dates (separate multiple dates with '&')."
     )
 
-    # Step 8: Ask the user for the output filename
-    await message.reply(
-        f"📂 **What should be the name of the output file?**\n"
-        f"➡️ Type `d` to keep the same name as the uploaded file: `{response.document.file_name}`.\n"
-        f"✏️ Or, type a new name (with or without `.txt`)."
+    # Wait for user to input selected dates
+    selected_dates_message = await client.listen(message.chat.id)
+    selected_dates = selected_dates_message.text.strip().split('&')
+
+    # Filter the content based on selected dates
+    filtered_content = []
+    for date in selected_dates:
+        if date in available_dates:
+            # Add the original content without changing titles
+            # Filter PDFs and videos for the selected date
+            for line in content.splitlines():
+                if date in line:
+                    filtered_content.append(line + "\n")
+                    # For each selected date, include the corresponding video link
+                    for video in videos:
+                        filtered_content.append(f"{video[0]}\n")
+
+    # Ask for a name for the output .txt file
+    await message.reply_text(
+        "✏️ Please enter a name for the output .txt file (or type 'd' for default)."
     )
 
-# Helper function to extract dates from the file content
-def extract_dates(file_content):
-    """
-    Extracts unique dates from the given file content.
-    """
-    pattern_date = r"\b\d{4}-\d{2}-\d{2}\b"
-    dates = set(re.findall(pattern_date, file_content))  # Using set to avoid duplicates
-    return sorted(dates)
+    file_name_message = await client.listen(message.chat.id)
+    file_name = file_name_message.text.strip() or 'filtered_output.txt'
 
-# Handling the user's response with selected dates (callback query handler)
-@bot.on_callback_query(filters.regex(r"^select_date:"))
-async def handle_date_selection(client: Client, callback_query: Message):
-    selected_date = callback_query.data.split(":")[1]
+    # Write the filtered content to a new .txt file
+    output_file_path = f"/path/to/save/{file_name}"
+    with open(output_file_path, 'w') as output_file:
+        output_file.write(''.join(filtered_content))
 
-    # Add the selected date to the list of selected dates
-    if selected_date not in selected_dates:
-        selected_dates.append(selected_date)
-
-    # Step 9: Confirm the selection
-    await callback_query.answer(f"Selected date: {selected_date}", show_alert=True)
-
-    # Step 10: Update the message with the selected dates
-    await callback_query.message.edit(
-        f"📅 **You have selected the following dates: {', '.join(selected_dates)}.**\n"
-        "➡️ Click 'Select All' to select all dates, or continue with filtering."
+    # Send the output file to the user
+    await message.reply_document(
+        document=output_file_path,
+        caption=f"✨ Here is your filtered .txt file: {file_name}\n\n"
+        "Enjoy the filtered links and dates! 🎉"
     )
 
-# Handle "Select All" button click
-@bot.on_callback_query(filters.regex(r"^select_all"))
-async def handle_select_all(client: Client, callback_query: Message):
-    global selected_dates
-
-    # Mark all dates as selected
-    selected_dates = extract_dates(file_content)  # Use the dates from the file
-
-    # Step 11: Confirm all dates are selected
-    await callback_query.answer(f"All dates have been selected: {', '.join(selected_dates)}", show_alert=True)
-
-    # Step 12: Update the message
-    await callback_query.message.edit(
-        f"📅 **You have selected all dates: {', '.join(selected_dates)}.**\n"
-        "➡️ Proceeding with filtering..."
-    )
-
-# Additional logic for processing the filtered content (as in earlier steps)
-async def analyze_txt_file(file_content, selected_dates):
-    """
-    Analyzes the provided file content, filters the content by the selected dates,
-    and ensures video links are placed above corresponding PDF links.
-
-    :param file_content: The content of the uploaded .txt file
-    :param selected_dates: The list of dates to filter the content by
-    :return: The filtered content in the original format
-    """
-    lines = file_content.splitlines()
-    pattern_date = r"\b\d{4}-\d{2}-\d{2}\b"
-    pattern_pdf = r"https?://\S+\.pdf"
-    pattern_video = r"https?://\S+\.(m3u8|mp4|avi|mkv)"
-    selected_data = []
-
-    # Loop through each line in the file
-    for i, line in enumerate(lines):
-        # Check if the current line contains a PDF link
-        pdf_match = re.search(pattern_pdf, line)
-        if pdf_match:
-            # Find the date associated with the PDF
-            date_match = re.search(pattern_date, line)
-            if date_match:
-                selected_date = date_match.group()
-                if selected_date in selected_dates:
-                    # If a video link is immediately above the PDF, include it
-                    if i > 0 and re.search(pattern_video, lines[i - 1]):
-                        selected_data.append(lines[i - 1])  # Add video link
-                    selected_data.append(line)  # Add PDF link
-
-    # Return the filtered content as a string with line breaks
-    return "\n".join(selected_data)
 
 #=================TEXT TO TXT======================
 
