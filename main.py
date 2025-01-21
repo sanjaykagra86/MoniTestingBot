@@ -249,70 +249,82 @@ async def d2t_handler(client: Client, message: Message):
 
     # Download the .txt file
     file_path = await client.download_media(file_message)
-    
+    file_name_input = file_message.document.file_name  # Get input file name
+    base_name, ext = os.path.splitext(file_name_input)  # Split file name from extension
+
     # Read and analyze the .txt file
     with open(file_path, 'r') as file:
         content = file.read()
 
-    # Extract dates, video links, and pdf links
-    date_pattern = r'(\d{2}-\d{2}-\d{4})'
+    # Extract video links and pdf links
     video_pattern = r'((http[s]?://[^\s]+\.m3u8))'
     pdf_pattern = r'((http[s]?://[^\s]+\.pdf))'
 
-    dates = re.findall(date_pattern, content)
     videos = re.findall(video_pattern, content)
     pdfs = re.findall(pdf_pattern, content)
 
-    # Group PDFs by their dates
-    pdf_date_mapping = {}
-    for pdf in pdfs:
-        date_match = re.search(r'(\d{2}-\d{2}-\d{4})', pdf[0])
-        if date_match:
-            pdf_date_mapping[date_match.group(1)] = pdf[0]
+    # Extract dates from PDF links (dates are embedded in PDF URLs)
+    date_pattern = r'(\d{2}-\d{2}-\d{4})'
+    pdf_dates = re.findall(date_pattern, ' '.join(pdfs))  # Extract dates from all PDF URLs
 
-    # Create a list of available dates to display to the user
-    available_dates = sorted(set(dates))
+    # Remove duplicates and sort dates
+    available_dates = sorted(set(pdf_dates))
 
     # Show available dates to the user and ask for selection
-    await message.reply_text(
-        f"📅 Available dates found: {', '.join(available_dates)}\n\n"
-        "🔘 Please select one or more dates (separate multiple dates with '&')."
-    )
+    if available_dates:
+        await message.reply_text(
+            f"📅 Available dates found: {', '.join(available_dates)}\n\n"
+            "🔘 Please select one or more dates (separate multiple dates with '&')."
+        )
+    else:
+        await message.reply_text("❌ No dates found in the file.")
+        return
 
     # Wait for user to input selected dates
     selected_dates_message = await client.listen(message.chat.id)
     selected_dates = selected_dates_message.text.strip().split('&')
 
-    # Filter the content based on selected dates
+    # Filter and display content based on selected dates
     filtered_content = []
+    selected_dates = [date.strip() for date in selected_dates if date.strip() in available_dates]
+
     for date in selected_dates:
-        if date in available_dates:
-            # Add the original content without changing titles
-            # Filter PDFs and videos for the selected date
-            for line in content.splitlines():
-                if date in line:
-                    filtered_content.append(line + "\n")
-                    # For each selected date, include the corresponding video link
-                    for video in videos:
-                        filtered_content.append(f"{video[0]}\n")
+        # Add the original content without changing titles
+        for line in content.splitlines():
+            if date in line:
+                filtered_content.append(line + "\n")
+
+        # Add the corresponding videos related to that date
+        for video in videos:
+            filtered_content.append(f"{video[0]}\n")
+
+        # Add the PDF links for the selected date
+        for pdf_link in pdfs:
+            if date in pdf_link:
+                filtered_content.append(f"{pdf_link}\n")
 
     # Ask for a name for the output .txt file
     await message.reply_text(
-        "✏️ Please enter a name for the output .txt file (or type 'd' for default)."
+        f"✏️ Please enter a name for the output .txt file (or type 'd' for the default name: {base_name})."
     )
 
     file_name_message = await client.listen(message.chat.id)
-    file_name = file_name_message.text.strip() or 'filtered_output.txt'
+    file_name = file_name_message.text.strip()
+
+    if file_name.lower() == 'd':
+        file_name = base_name  # Use the same name as input file
+
+    file_name_with_extension = f"{file_name}.txt"
 
     # Write the filtered content to a new .txt file
-    output_file_path = f"/path/to/save/{file_name}"
+    output_file_path = f"/path/to/save/{file_name_with_extension}"
     with open(output_file_path, 'w') as output_file:
         output_file.write(''.join(filtered_content))
 
     # Send the output file to the user
     await message.reply_document(
         document=output_file_path,
-        caption=f"✨ Here is your filtered .txt file: {file_name}\n\n"
+        caption=f"✨ Here is your filtered .txt file: {file_name_with_extension}\n\n"
         "Enjoy the filtered links and dates! 🎉"
     )
 
