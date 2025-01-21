@@ -315,12 +315,17 @@ async def d2t_handler(client: Client, message: Message):
                     filtered_content.append(f"{video}\n")
                 filtered_content.append(f"{pdf}\n")
 
+    # Check if filtered content is empty before writing the file
+    if not filtered_content:
+        await msg.edit_text("❌ No content to write to the file. Please check your filters or try again.")
+        return
+
     # Ask for a name for the output .txt file
     await msg.edit_text(
         f"✏️ **Enter a name for the output file** (or type 'd' for the default name: `{base_name}`):"
     )
 
-    file_name_message = await client.listen(message.chat.id)
+    file_name_message = await client.listen(mepath))e.chat.id)
     file_name = file_name_message.text.strip()
 
     if file_name.lower() == 'd':
@@ -336,8 +341,18 @@ async def d2t_handler(client: Client, message: Message):
     output_file_path = os.path.join(output_dir, file_name_with_extension)
 
     # Write the filtered content to the output file
-    with open(output_file_path, 'w') as output_file:
-        output_file.writelines(filtered_content)
+    try:
+        with open(output_file_path, 'w') as output_file:
+            output_file.writelines(filtered_content)
+        
+        # Check if the file was written correctly and is not empty
+        if os.path.getsize(output_file_path) == 0:
+            await msg.edit_text("❌ The output file is empty after writing. Please check the content or try again.")
+            return
+
+    except Exception as e:
+        await msg.edit_text(f"❌ An error occurred while writing the file: {str(e)}")
+        return
 
     # Send the output file to the user
     await msg.edit_text("✨ **Processing completed! Sending your file...**")
@@ -346,6 +361,8 @@ async def d2t_handler(client: Client, message: Message):
         caption=f"✨ **Here is your filtered file:** `{file_name_with_extension}`\n\nEnjoy! 🎉"
     )
 
+    # Remove the file after sending
+    os.remove(output_file_path)
 
 #=================TEXT TO TXT======================
 
