@@ -258,7 +258,7 @@ def generate_filtered_output(selected_dates, parsed_data):
     return "\n".join(output)
 
 
-@app.on_message(filters.command("d2t") & filters.private)
+@bot.on_message(filters.command("d2t"))
 async def d2t_command(client, message: Message):
     user_id = str(message.from_user.id)
     subscription_data = read_subscription_data()
