@@ -251,7 +251,6 @@ def generate_filtered_output(selected_dates, parsed_data):
     output = []
     for date in selected_dates:
         if date in parsed_data:
-            output.append(f"\n**{date}**")
             for video in parsed_data[date]["videos"]:
                 output.append(video)
             for pdf in parsed_data[date]["pdfs"]:
