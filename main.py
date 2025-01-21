@@ -217,6 +217,118 @@ async def add_channel(client, message: Message):
             f"🚨 **An unexpected error occurred**: {str(e)}.\nPlease try again or contact support if the issue persists."
         )
 
+#===================RWA SPECIAL FUNCTION====================
+
+@bot.on_message(filters.command("d2t"))
+async def d2t_handler(client: Client, message: Message):
+    user_id = str(message.from_user.id)
+    subscription_data = read_subscription_data()
+
+    # Check if the user is a premium user
+    if not any(user[0] == user_id for user in subscription_data):
+        await message.reply_text(
+            "🚫 **You are not a premium user.**\n\n"
+            "🔑 Please contact my admin at: **@SanjayKagra86** for subscription details."
+        )
+        return
+
+    # Step 1: Send a message asking the user to upload a .txt file
+    await message.reply("📂 **Please send a `.txt` file for date analysis.**\n"
+                        "➡️ Make sure the file contains URLs with dates and links to filter.")
+
+    # Step 2: Wait for the user to upload a file
+    response = await client.listen(message.chat.id)
+    
+    # Step 3: Check if the uploaded file is valid
+    if not response.document or not response.document.file_name.endswith(".txt"):
+        await message.reply("❌ **Please upload a valid `.txt` file to proceed!**")
+        return
+
+    # Step 4: Download the file
+    file_path = await response.document.download()
+    with open(file_path, "r") as file:
+        file_content = file.read()
+
+    # Step 5: Ask the user for the date(s) they want to filter by
+    await message.reply(
+        "📅 **Please enter the date(s) you want to filter!**\n"
+        "➡️ Use format `YYYY-MM-DD`.\n"
+        "➡️ For multiple dates, separate them with `&`.\n\n"
+        "Example: `2025-01-16 & 2025-01-17`"
+    )
+
+    # Step 6: Capture the user's date selection
+    user_response = await client.listen(message.chat.id)
+    selected_dates = user_response.text.split("&")  # Split multiple dates
+
+    # Step 7: Process the content based on the selected dates
+    await message.reply("⏳ **Processing your file... Please wait!**")
+    filtered_content = await analyze_txt_file(file_content, selected_dates)
+
+    # Step 8: Ask the user for a filename
+    await message.reply(
+        "📂 **What should be the name of the output file?**\n"
+        "✅ Reply `yes` to keep the same name as the uploaded file.\n"
+        "✏️ Or, type a new name (with or without `.txt`)."
+    )
+
+    # Step 9: Capture the filename input
+    filename_response = await client.listen(message.chat.id)
+    if filename_response.text.lower() == "yes":
+        filename = response.document.file_name
+    else:
+        filename = filename_response.text
+        if not filename.endswith(".txt"):
+            filename += ".txt"
+
+    # Step 10: Save the filtered content to the new file
+    with open(filename, "w") as output_file:
+        output_file.write(filtered_content)
+
+    # Step 11: Send the output file back to the user
+    await client.send_document(
+        chat_id=message.chat.id,
+        document=filename,
+        caption="✅ **Here is your filtered data!**\n"
+                "✨ Processed with care by `Bot Made By 𝄟✮͢🦋⃟≛⃝m✮⃝oni🩷`"
+    )
+
+
+async def analyze_txt_file(file_content, selected_dates):
+    """
+    Analyzes the provided file content, filters the content by the selected dates,
+    and ensures video links are placed above corresponding PDF links.
+
+    :param file_content: The content of the uploaded .txt file
+    :param selected_dates: The list of dates to filter the content by
+    :return: The filtered content in the original format
+    """
+    lines = file_content.splitlines()
+    pattern_date = r"\b\d{4}-\d{2}-\d{2}\b"
+    pattern_pdf = r"https?://\S+\.pdf"
+    pattern_video = r"https?://\S+\.(m3u8|mp4|avi|mkv)"
+    selected_data = []
+
+    # Loop through each line in the file
+    for i, line in enumerate(lines):
+        # Check if the current line contains a PDF link
+        pdf_match = re.search(pattern_pdf, line)
+        if pdf_match:
+            # Find the date associated with the PDF
+            date_match = re.search(pattern_date, line)
+            if date_match:
+                selected_date = date_match.group()
+                if selected_date in selected_dates:
+                    # If a video link is immediately above the PDF, include it
+                    if i > 0 and re.search(pattern_video, lines[i - 1]):
+                        selected_data.append(lines[i - 1])  # Add video link
+                    selected_data.append(line)  # Add PDF link
+
+    # Return the filtered content as a string with line breaks
+    return "\n".join(selected_data)
+
+#=================TEXT TO TXT======================
+
 @bot.on_message(filters.command('t2t'))
 async def text_to_txt(client, message: Message):
     user_id = str(message.from_user.id)
