@@ -213,7 +213,7 @@ async def add_channel(client, message: Message):
         os.remove(txt_file)
 
     except Exception as e:
-        # In case of any error, send a generic error message
+        # In case of any error, send a generror message
         await message.reply_text(
             f"🚨 **An unexpected error occurred**: {str(e)}.\nPlease try again or contact support if the issue persists."
         )
@@ -241,7 +241,7 @@ def parse_file(file_content):
             print(f"Found date: {current_date}")  # Log found dates
             if current_date not in parsed_data:
                 parsed_data[current_date] = {"videos": [], "pdfs": []}
-        
+       
         # Match video links and add them under the current date
         elif re.search(video_pattern, line):
             if current_date:
