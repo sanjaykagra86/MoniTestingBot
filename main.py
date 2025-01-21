@@ -259,7 +259,7 @@ async def d2t_handler(client: Client, message: Message):
     # Regex patterns for videos, PDFs, and dates
     video_pattern = r'(http[s]?://[^\s]+\.m3u8)'
     pdf_pattern = r'(http[s]?://[^\s]+\.pdf)'
-    date_pattern = r'(\d{2}-\d{2}-\d{4})'
+    date_pattern = r'(\d{4}-\d{2}-\d{2})'  # Extract yyyy-mm-dd format
 
     # Store PDFs and their associated videos
     pdf_video_mapping = {}
