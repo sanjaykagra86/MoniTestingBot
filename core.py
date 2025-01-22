@@ -15,6 +15,7 @@ from utils import progress_bar
 from pyrogram import Client, filters
 from pyrogram.types import Message
 
+import psutil
 import zipfile
 import yt_dlp
 import time
@@ -219,16 +220,25 @@ def merge_fragments_in_chunks(fragment_folder, output_file, chunk_size=10):
     for i in range(0, len(fragments), chunk_size):
         chunk = fragments[i:i+chunk_size]
         list_file_path = os.path.join(fragment_folder, "chunk_file_list.txt")
+        
         with open(list_file_path, "w") as list_file:
             for fragment in chunk:
                 list_file.write(f"file '{fragment}'\n")
         
-        # Merge using ffmpeg
-        merge_command = f"ffmpeg -f concat -safe 0 -i {list_file_path} -c copy {output_file}"
+        # Use ffmpeg in streaming mode to merge the chunk
+        merge_command = f"ffmpeg -f concat -safe 0 -i {list_file_path} -c copy -f mp4 {output_file}"
         subprocess.run(merge_command, shell=True, check=True)
         
         # Cleanup after merging chunk
         os.remove(list_file_path)
+
+
+# Monitor Memory Usage
+def monitor_memory_usage():
+    process = psutil.Process(os.getpid())
+    memory_usage = process.memory_info().rss  # in bytes
+    print(f"Memory usage: {memory_usage / (1024 * 1024)} MB")
+    
 
 # helper.py
 async def download_and_send_video(url, name, chat_id, bot, log_channel_id, accept_logs, caption, m):
