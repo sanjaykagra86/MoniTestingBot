@@ -180,9 +180,33 @@ async def extract_video_url(url):
         print(f"Error in extract_video_url: {e}")
         return None
 
-#=====================ZIP FUNCTION========================
+#=====================ZIP FUNCTION===================
 
-# Download zip file
+#Download and process .zip files
+async def download_and_process_file(url, output_file):
+    """
+    This function downloads a .zip file, extracts its contents,
+    and merges the video fragments into a single .mp4 file.
+    """
+    if ".zip" in url:
+        # Download the .zip file
+        zip_path = await download_zip(url, output_file)
+
+        # Extract the .zip file
+        extract_folder = "extracted_fragments"
+        extract_zip(zip_path, extract_folder)
+
+        # Merge video fragments
+        merge_fragments(extract_folder, output_file)
+
+        # Cleanup
+        os.remove(zip_path)
+        for f in os.listdir(extract_folder):
+            os.remove(os.path.join(extract_folder, f))
+        os.rmdir(extract_folder)
+
+
+# Function to download the zip file
 async def download_zip(url, download_path):
     async with aiohttp.ClientSession() as session:
         async with session.get(url) as resp:
@@ -192,7 +216,7 @@ async def download_zip(url, download_path):
     return download_path
 
 
-# Extract zip file
+# Function to extract the zip file
 def extract_zip(zip_path, extract_to):
     if not os.path.exists(extract_to):
         os.makedirs(extract_to)
@@ -200,7 +224,7 @@ def extract_zip(zip_path, extract_to):
         zip_ref.extractall(extract_to)
 
 
-# Merge video fragments into one file
+# Function to merge video fragments into a single MP4 file
 def merge_fragments(fragment_folder, output_file):
     fragments = sorted([os.path.join(fragment_folder, f) for f in os.listdir(fragment_folder) if f.endswith(('.mp4', '.ts'))])
     if not fragments:
@@ -219,31 +243,6 @@ def merge_fragments(fragment_folder, output_file):
     # Cleanup
     os.remove(list_file_path)
 
-
-# Complete zip-to-video process
-async def process_zip_video(url, output_file):
-    try:
-        zip_path = "video_fragments.zip"
-        extract_folder = "extracted_fragments"
-
-        # Step 1: Download zip
-        await download_zip(url, zip_path)
-
-        # Step 2: Extract zip
-        extract_zip(zip_path, extract_folder)
-
-        # Step 3: Merge fragments
-        merge_fragments(extract_folder, output_file)
-
-        # Cleanup
-        os.remove(zip_path)
-        for f in os.listdir(extract_folder):
-            os.remove(os.path.join(extract_folder, f))
-        os.rmdir(extract_folder)
-
-    except Exception as e:
-        raise Exception(f"Error during zip processing: {e}")
-        
 
 # helper.py
 async def download_and_send_video(url, name, chat_id, bot, log_channel_id, accept_logs, caption, m):
