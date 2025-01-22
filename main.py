@@ -1325,10 +1325,10 @@ async def moni_handler(client: Client, m: Message):
             url = "https://" + V
             
             if ".zip" in url:
-            # Handling .zip file download
-            zip_name = f'{str(count).zfill(3)}) {links[i][0][:60]}.zip'
-            # Calling the function to process .zip file
-            await download_and_process_file(url, zip_name)
+                # Handling .zip file download
+                zip_name = f'{str(count).zfill(3)}) {links[i][0][:60]}.zip'
+                # Calling the function to process .zip file
+                await download_and_process_file(url, zip_name)
 
             
             if "acecwply" in url:
