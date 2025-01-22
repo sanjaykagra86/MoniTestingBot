@@ -154,35 +154,23 @@ def time_name():
     current_time = now.strftime("%H%M%S")
     return f"{date} {current_time}.mp4"
 
+# Extract video URL (optional)
 async def extract_video_url(url):
-    """
-    Extracts the video URL (e.g., .m3u8) from a ww9.pornhd3x.tv page.
-    Args:
-        url (str): The page URL to scrape.
-    Returns:
-        str: The direct video URL (if found), or None.
-    """
     try:
-        async with ClientSession() as session:
+        async with aiohttp.ClientSession() as session:
             async with session.get(url, headers={'User-Agent': 'Mozilla/5.0'}) as resp:
                 if resp.status == 200:
                     page_content = await resp.text()
                     video_url_match = re.search(r'(https://.*?\.m3u8)', page_content)
                     if video_url_match:
                         return video_url_match.group(1)
-                    else:
-                        print("No video URL found in the page content.")
-                        return None
-                else:
-                    print(f"Failed to fetch page: {resp.status}")
-                    return None
     except Exception as e:
-        print(f"Error in extract_video_url: {e}")
-        return None
+        raise Exception(f"Error in extract_video_url: {e}")
+
 
 #=====================ZIP FUNCTION===================
 
-#Download and process .zip files
+# Download and process .zip files
 async def download_and_process_file(url, output_file):
     """
     This function downloads a .zip file, extracts its contents,
@@ -196,8 +184,8 @@ async def download_and_process_file(url, output_file):
         extract_folder = "extracted_fragments"
         extract_zip(zip_path, extract_folder)
 
-        # Merge video fragments
-        merge_fragments(extract_folder, output_file)
+        # Merge video fragments in chunks to avoid memory overload
+        merge_fragments_in_chunks(extract_folder, output_file)
 
         # Cleanup
         os.remove(zip_path)
@@ -224,25 +212,23 @@ def extract_zip(zip_path, extract_to):
         zip_ref.extractall(extract_to)
 
 
-# Function to merge video fragments into a single MP4 file
-def merge_fragments(fragment_folder, output_file):
+# Function to merge video fragments into a single MP4 file (chunk by chunk)
+def merge_fragments_in_chunks(fragment_folder, output_file, chunk_size=10):
     fragments = sorted([os.path.join(fragment_folder, f) for f in os.listdir(fragment_folder) if f.endswith(('.mp4', '.ts'))])
-    if not fragments:
-        raise FileNotFoundError("No video fragments found to merge!")
-
-    # Create a file list for ffmpeg
-    list_file_path = os.path.join(fragment_folder, "file_list.txt")
-    with open(list_file_path, "w") as list_file:
-        for fragment in fragments:
-            list_file.write(f"file '{fragment}'\n")
-
-    # Merge using ffmpeg
-    merge_command = f"ffmpeg -f concat -safe 0 -i {list_file_path} -c copy {output_file}"
-    subprocess.run(merge_command, shell=True, check=True)
-
-    # Cleanup
-    os.remove(list_file_path)
-
+    
+    for i in range(0, len(fragments), chunk_size):
+        chunk = fragments[i:i+chunk_size]
+        list_file_path = os.path.join(fragment_folder, "chunk_file_list.txt")
+        with open(list_file_path, "w") as list_file:
+            for fragment in chunk:
+                list_file.write(f"file '{fragment}'\n")
+        
+        # Merge using ffmpeg
+        merge_command = f"ffmpeg -f concat -safe 0 -i {list_file_path} -c copy {output_file}"
+        subprocess.run(merge_command, shell=True, check=True)
+        
+        # Cleanup after merging chunk
+        os.remove(list_file_path)
 
 # helper.py
 async def download_and_send_video(url, name, chat_id, bot, log_channel_id, accept_logs, caption, m):
