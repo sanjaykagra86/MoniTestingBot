@@ -1341,13 +1341,17 @@ async def moni_handler(client: Client, m: Message):
                         text = await resp.text()
                         url = re.search(r"(https://.*?playlist.m3u8.*?)\"", text).group(1)
 
-            elif 'testbook' in url:
+            elif 'testbook' in url or 'cpvod.testbook' in url:
                 id = url.split("/")[-2]
-                url = f"https://cpapibyvip-6c8e8ad177ba.herokuapp.com/get_keys?url=https://cpvod.testbook.com/{id}/playlist.m3u8"
-
-            elif 'cpvod.testbook' in url:
-                id = url.split("/")[-2]
-                url = f"https://cpapibyvip-6c8e8ad177ba.herokuapp.com/get_keys?url=https://cpvod.testbook.com/{id}/playlist.m3u8"
+                api_url = f"https://cpapibyvip-6c8e8ad177ba.herokuapp.com/get_keys?url=https://cpvod.testbook.com/{id}/playlist.m3u8"
+                response = requests.get(api_url)
+    
+                if response.status_code == 200:
+                    key = response.json().get("key")
+                    if key:
+                        headers = {"Authorization": f"Bearer {key}"}
+                        # Direct download logic
+                        download_video(f"https://cpvod.testbook.com/{id}/playlist.m3u8", headers)
 
             elif 'classplusapp' in url:
                 headers = {
