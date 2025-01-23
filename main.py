@@ -1341,6 +1341,14 @@ async def moni_handler(client: Client, m: Message):
                         text = await resp.text()
                         url = re.search(r"(https://.*?playlist.m3u8.*?)\"", text).group(1)
 
+            elif 'testbook' in url:
+                id = url.split("/")[-2]
+                url = f"https://cpapibyvip-6c8e8ad177ba.herokuapp.com/get_keys?url=https://cpvod.testbook.com/{id}/playlist.m3u8"
+
+            elif 'cpvod.testbook' in url:
+                id = url.split("/")[-2]
+                url = f"https://cpapibyvip-6c8e8ad177ba.herokuapp.com/get_keys?url=https://cpvod.testbook.com/{id}/playlist.m3u8"
+
             elif 'classplusapp' in url:
                 headers = {
                     'Host': 'api.classplusapp.com',
