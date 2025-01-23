@@ -1349,10 +1349,11 @@ async def moni_handler(client: Client, m: Message):
                 if response.status_code == 200:
                     key = response.json().get("key")
                     if key:
-                        headers = {"Authorization": f"Bearer {key}"}
-                        # Direct download logic
-                        download_video(f"https://cpvod.testbook.com/{id}/playlist.m3u8", headers)
-
+                        # Use the key to form a download URL or add it as a parameter
+                        download_url = f"https://cpvod.testbook.com/{id}/playlist.m3u8?key={key}"
+                        # Proceed with the download using the new URL
+                        download_video(download_url)
+            
             elif 'classplusapp' in url:
                 headers = {
                     'Host': 'api.classplusapp.com',
