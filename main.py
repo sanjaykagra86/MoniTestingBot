@@ -1293,19 +1293,35 @@ async def moni_handler(client: Client, m: Message):
     # Send the final result
     await editable.edit(f"Your selected credit: {CR}")
     
-    await editable.edit("🌄 Now send the Thumb url if don't want thumbnail send no ")
+    await editable.edit("🌄 *Do you want to set a thumbnail for the video or PDFs?* \n\nReply with *'yes'* to set a thumbnail or *'no'* to skip.")
     input6 = message = await bot.listen(editable.chat.id)
     raw_text6 = input6.text
     await input6.delete(True)
     await editable.delete()
 
-    thumb = input6.text
-    if thumb.startswith("http://") or thumb.startswith("https://"):
-        getstatusoutput(f"wget '{thumb}' -O 'thumb.jpg'")
-        thumb = "thumb.jpg"
-    else:
-        thumb == "no"
+    if raw_text6.lower() == "yes":
+        await editable.edit("🌟 *Great!* Now, please send the *URL* of the thumbnail image. \n\nOr send *'d'* to use the default thumbnail.")
+        input7 = message = await bot.listen(editable.chat.id)
+        thumb_url = input7.text
+        await input7.delete(True)
+        await editable.delete()
 
+        if thumb_url.startswith("http://") or thumb_url.startswith("https://"):
+            getstatusoutput(f"wget '{thumb_url}' -O 'thumb.jpg'")
+            thumb = "thumb.jpg"
+            await editable.edit("📸 *Thumbnail set successfully!* 🎉")
+        elif thumb_url.lower() == "d":
+            thumb = "https://i.ibb.co/56QnPWX/file-7074.jpg"  # Default thumbnail URL
+            await editable.edit("🎨 *Default thumbnail selected.*")
+        else:
+            thumb = None
+            await editable.edit("❌ *No valid thumbnail provided. Skipping thumbnail.*")
+
+    elif raw_text6.lower() == "no":
+        thumb = None  # Skip thumbnail
+        await editable.edit("⏭️ *Skipping thumbnail setting.*")
+
+    # The rest of your code
     if len(links) == 1:
         count = 1
     else:
