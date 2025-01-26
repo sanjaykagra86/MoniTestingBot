@@ -1179,19 +1179,29 @@ async def moni_handler(client: Client, m: Message):
     # Send the final result
     await editable.edit(f"Your selected credit: {CR}")
    
-    await editable.edit("🌄 Now send the Thumb url if don't want thumbnail send no ")
-    input6 = message = await bot.listen(editable.chat.id)
+    await editable.edit("🌄 Now send the Thumb URL. If you don't want a thumbnail, send 'no'.")
+    input6 = await bot.listen(editable.chat.id)  # Wait for the user's response
     raw_text6 = input6.text
-    await input6.delete(True)
-    await editable.delete()
+    await input6.delete()  # Delete user's response for a cleaner interface
+    await editable.delete()  # Delete the initial prompt
 
-    thumb = input6.text
-    if thumb.startswith("http://") or thumb.startswith("https://"):
-        getstatusoutput(f"wget '{thumb}' -O 'thumb.jpg'")
-        thumb = "thumb.jpg"
+    thumb = raw_text6.strip()  # Remove any extra spaces or newline characters
+    if thumb.lower() == "no":  # Check for 'no' case (case-insensitive)
+        thumb = None
     else:
-        thumb == "no"
+        if thumb.startswith("http://") or thumb.startswith("https://"):  # Check if it's a valid URL
+            from subprocess import getstatusoutput  # Import getstatusoutput
+            status, output = getstatusoutput(f"wget '{thumb}' -O 'thumb.jpg'")
+            if status == 0:  # Ensure the download was successful
+                thumb = "thumb.jpg"
+            else:
+                thumb = None  # Reset thumbnail if download fails
+                await bot.send_message(editable.chat.id, "⚠️ Failed to download the thumbnail. Proceeding without it.")
+        else:
+            thumb = None  # Handle invalid inputs
+            await bot.send_message(editable.chat.id, "⚠️ Invalid input. Proceeding without a thumbnail.")
 
+    
     if len(links) == 1:
         count = 1
     else:
