@@ -33,6 +33,7 @@ from datetime import datetime
 from pyrogram import Client, filters
 from pyrogram.types import Message
 from pyrogram.errors import FloodWait
+from pyrogram.errors import MessageIdInvalid
 from pyrogram.errors.exceptions.bad_request_400 import StickerEmojiInvalid
 from pyrogram.types.messages_and_media import message
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup, CallbackQuery
@@ -1162,7 +1163,12 @@ async def stop_handler(client, message: Message):
     await message.reply_text("♦️ **Bot Stopped.** Restarting now...", True)
     os.execl(sys.executable, sys.executable, *sys.argv)
 
-# 7. /moni - Moni handler for premium users
+
+import wget
+from pyrogram.errors import MessageIdInvalid
+from subprocess import getstatusoutput
+
+# /moni - Moni handler for premium users
 @bot.on_message(filters.command("moni"))
 async def moni_handler(client: Client, m: Message):
     if m.chat.type == "private":
@@ -1184,7 +1190,7 @@ async def moni_handler(client: Client, m: Message):
         
         # Check if the message contains a document and is a .txt file
         if not input.document or not input.document.file_name.endswith('.txt'):
-            await m.reply_text("Please send a valid .txt file.")
+            await m.reply_text("❗ Please send a valid .txt file.")
             return
 
         # Download the file
@@ -1216,85 +1222,63 @@ async def moni_handler(client: Client, m: Message):
         if os.path.exists(x):
             os.remove(x)
 
-    await editable.edit(f"∝ 𝐓𝐨𝐭𝐚𝐥 𝐋𝐢𝐧𝐤 𝐅𝐨𝐮𝐧𝐝 𝐀𝐫𝐞 🔗** **{len(links)}**\n\n𝐒𝐞𝐧𝐝 𝐅𝐫𝐨𝐦 𝐖𝐡𝐞𝐫𝐞 𝐘𝐨𝐮 𝐖𝐚𝐧𝐭 𝐓𝐨 𝐃𝐨𝐰𝐧𝐥𝐨𝐚𝐝 𝐈𝐧𝐢𝐭𝐚𝐥 𝐢𝐬 **1**")
+    await editable.edit(f"∝ 𝐓𝐨𝐭𝐚𝐥 𝐋𝐢𝐧𝐤 𝐅𝐨𝐮𝐧𝐝 𝐀𝐫𝐞 🔗 **{len(links)}**\n\n𝐒𝐞𝐧𝐝 𝐟𝐫𝐨𝐦 𝐖𝐡𝐞𝐫𝐞 𝐘𝐨𝐮 𝐖𝐚𝐧𝐭 𝐓𝐨 𝐃𝐨𝐰𝐧𝐥𝐨𝐚𝐝 𝐈𝐧𝐢𝐭𝐚𝐥 𝐢𝐬 **1**")
     input0: Message = await bot.listen(editable.chat.id)
     raw_text = input0.text
-    await input0.delete(True)               
+    await input0.delete(True)
 
-    # This is where you would set up your bot and connect the handle_command function      
-    await editable.edit("**Enter Batch Name or send d for grabing from text filename.**")
+    # Enter batch name or use default
+    await editable.edit("**Enter Batch Name or send 'd' to grab from text filename.**")
     input1: Message = await bot.listen(editable.chat.id)
     raw_text0 = input1.text
     await input1.delete(True)
-    if raw_text0 == 'd':
-        b_name = file_name
-    else:
-        b_name = raw_text0
+    b_name = file_name if raw_text0 == 'd' else raw_text0
         
-    await editable.edit("∝ 𝐄𝐧𝐭𝐞𝐫 𝐄𝐞𝐬𝐨𝐥𝐮𝐭𝐢𝐨𝐧 🎬\n☞ 144,240,360,480,720,1080\nPlease Choose Quality")
+    # Quality selection for resolution
+    await editable.edit("∝ **Enter Resolution 🎬**\n☞ 144,240,360,480,720,1080,1440,2160,4320,7680\nPlease choose your quality:")
     input2: Message = await bot.listen(editable.chat.id)
     raw_text2 = input2.text
     await input2.delete(True)
-    try:
-        if raw_text2 == "144":
-            res = "256x144"
-        elif raw_text2 == "240":
-            res = "426x240"
-        elif raw_text2 == "360":
-            res = "640x360"
-        elif raw_text2 == "480":
-            res = "854x480"
-        elif raw_text2 == "720":
-            res = "1280x720"
-        elif raw_text2 == "1080":
-            res = "1920x1080" 
-        else: 
-            res = "UN"
-    except Exception:
-            res = "UN"
+    
+    # Set resolution based on user input
+    resolutions = {
+        "144": "256x144", "240": "426x240", "360": "640x360", 
+        "480": "854x480", "720": "1280x720", "1080": "1920x1080",
+        "1440": "2560x1440", "2160": "3840x2160", "4320": "7680x4320", 
+        "7680": "7680x7680"
+    }
 
+    res = resolutions.get(raw_text2, "UN")
 
-    await editable.edit("**Do you want to enable hyperlink mode? Send `yes` for hyperlink or `no` for plain text.**")
-
-    # Listen for the user's response (hyperlink preference)
+    # Ask for hyperlink preference
+    await editable.edit("**Do you want to enable hyperlink mode?** Send `yes` for hyperlink or `no` for plain text.")
     input3: Message = await bot.listen(editable.chat.id)
     hyperlink_response = input3.text.strip().lower()
 
-    # Delete the user's message after reading it
     await input3.delete()
 
     # Ask for the user's name
-    await editable.edit("**Enter Your Name or send `de` for default name**")
+    await editable.edit("**Enter Your Name or send 'de' for default name.**")
     input_name: Message = await bot.listen(editable.chat.id)
     raw_text3 = input_name.text.strip()
 
-    # Delete the user's message after reading it
     await input_name.delete()
 
     # Default values
     default_url = "https://t.me/Delhi_Police_Combo_2025_Rwa"
-    default_name = "@SanjayKagra86🩷"  # Default name if user types 'de' or 'De'
+    default_name = "@SanjayKagra86🩷"
 
     # Final credit generation
     if hyperlink_response == 'yes':
-        if raw_text3.lower() == 'de':
-            CR = f"[{default_name}]({default_url})"  # Hyperlink with default name
-        elif raw_text3:
-            CR = f"[{raw_text3}]({default_url})"  # Hyperlink with user input
-        else:
-            CR = f"[{default_name}]({default_url})"  # Default name if input is empty
+        CR = f"[{raw_text3 or default_name}]({default_url})" if raw_text3.lower() != 'de' else f"[{default_name}]({default_url})"
     else:
-        if raw_text3.lower() == 'de':
-            CR = default_name  # Plain text with default name
-        elif raw_text3:
-            CR = raw_text3  # Plain text with user input
-        else:
-            CR = default_name  # Default name if input is empty
+        CR = raw_text3 if raw_text3.lower() != 'de' else default_name
 
     # Send the final result
     await editable.edit(f"Your selected credit: {CR}")
     
-    await editable.edit("🌄 *Do you want to set a thumbnail for the video or PDFs?* \n\nReply with *'yes'* to set a thumbnail or *'no'* to skip.")
+    # Thumbnail setting
+    await editable.edit("🌄 **Do you want to set a thumbnail for the video or PDFs?** \n\nReply with *'yes'* to set a thumbnail or *'no'* to skip.")
     input6 = message = await bot.listen(editable.chat.id)
     raw_text6 = input6.text
     await input6.delete(True)
@@ -1322,7 +1306,7 @@ async def moni_handler(client: Client, m: Message):
         thumb = None  # Skip thumbnail
         await editable.edit("⏭️ *Skipping thumbnail setting.*")
 
-    # The rest of your code
+    # Final link processing
     if len(links) == 1:
         count = 1
     else:
@@ -1339,14 +1323,7 @@ async def moni_handler(client: Client, m: Message):
                .replace("/view?usp=sharing","")\
                .replace("youtube.com/embed/", "youtube.com/watch?v=")
             
-            url = "https://" + V
-            
-            if ".zip" in url:
-                # Handling .zip file download
-                zip_name = f'{str(count).zfill(3)}) {links[i][0][:60]}.zip'
-                # Calling the function to process .zip file
-                await download_and_process_file(url, zip_name)
-
+            url = "https://" + V           
             
             if "acecwply" in url:
                 cmd = f'yt-dlp -o "{name}.%(ext)s" -f "bestvideo[height<={raw_text2}]+bestaudio" --hls-prefer-ffmpeg --no-keep-video --remux-video mkv --no-warning "{url}"'
