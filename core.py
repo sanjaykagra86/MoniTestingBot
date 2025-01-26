@@ -307,16 +307,43 @@ async def download_video(url,cmd, name):
         return os.path.isfile.splitext[0] + "." + "mp4"
 
 
-async def send_doc(bot: Client, m: Message,cc,ka,cc1,prog,count,name):
+async def send_doc(bot: Client, m: Message, cc, ka, cc1, prog, count, name, thumb=None):
     reply = await m.reply_text(f"Uploading » `{name}`")
     time.sleep(1)
     start_time = time.time()
-    await m.reply_document(ka,caption=cc1)
-    count+=1
-    await reply.delete (True)
+
+    # Handle thumbnail logic (if provided)
+    try:
+        if thumb is None or thumb == "no":
+            # No thumbnail is provided, proceed without a thumbnail
+            thumbnail = None
+        elif thumb.lower().startswith("http://") or thumb.lower().startswith("https://"):
+            # If the thumbnail is a valid URL, download it
+            getstatusoutput(f"wget '{thumb}' -O 'thumb.jpg'")
+            thumbnail = "thumb.jpg"
+        else:
+            # Assume thumb is a valid file path
+            thumbnail = thumb
+    except Exception as e:
+        # Fallback in case of an error
+        thumbnail = None
+        await m.reply_text(f"Error setting thumbnail: {str(e)}")
+
+    # Send the document (with or without thumbnail)
+    try:
+        await m.reply_document(ka, caption=cc1, thumb=thumbnail)
+        count += 1
+    except Exception as e:
+        await m.reply_text(f"Error uploading document: {str(e)}")
+
+    # Cleanup and finalize
+    await reply.delete(True)
     time.sleep(1)
     os.remove(ka)
-    time.sleep(3) 
+    if thumbnail and os.path.exists("thumb.jpg"):
+        os.remove("thumb.jpg")
+    time.sleep(3)
+
 
 # Updated Emoji List with animals and more beautiful emojis
 EMOJIS = [
