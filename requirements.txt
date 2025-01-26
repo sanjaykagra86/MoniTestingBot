@@ -39,4 +39,3 @@ aria2
 pycurl
 bs4
 pytube
-wget
