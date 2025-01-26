@@ -342,17 +342,28 @@ def get_next_emoji():
     return emoji
 
 async def send_vid(bot: Client, m: Message, cc, filename, thumb, name, prog):
+    # Generate thumbnail using ffmpeg (only if necessary)
     subprocess.run(f'ffmpeg -i "{filename}" -ss 00:00:01 -vframes 1 "{filename}.jpg"', shell=True)
     await prog.delete(True)
     reply = await m.reply_text(f"**⥣ Uploading...** » `{name}`")
-    
+
+    # Set thumbnail based on the provided thumb (user choice)
     try:
-        if thumb == "no":
+        if thumb is None or thumb == "no":
+            # If no thumbnail is provided or 'no' is selected, use the generated one from ffmpeg
             thumbnail = f"{filename}.jpg"
+        elif thumb.lower().startswith("http://") or thumb.lower().startswith("https://"):
+            # If URL is provided, download and use it as the thumbnail
+            getstatusoutput(f"wget '{thumb}' -O 'thumb.jpg'")
+            thumbnail = "thumb.jpg"
         else:
+            # If it's a file path, assume it's the correct thumbnail
             thumbnail = thumb
+
     except Exception as e:
-        await m.reply_text(str(e))
+        # In case of an error, fallback to a default thumbnail
+        await m.reply_text(f"Error setting thumbnail: {str(e)}")
+        thumbnail = "https://i.ibb.co/56QnPWX/file-7074.jpg"  # Set a default thumbnail URL
 
     # Assuming duration function is implemented
     dur = int(duration(filename))
@@ -360,35 +371,24 @@ async def send_vid(bot: Client, m: Message, cc, filename, thumb, name, prog):
     start_time = time.time()
 
     try:
-        # Send video
+        # Send the video with the selected thumbnail
         await m.reply_video(filename, caption=cc, supports_streaming=True, height=720, width=1280, thumb=thumbnail, duration=dur, progress=progress_bar, progress_args=(reply, start_time))
     except Exception:
-        # Send document if video fails
+        # If video sending fails, send the document instead
         await m.reply_document(filename, caption=cc, progress=progress_bar, progress_args=(reply, start_time))
 
-    # Send an emoji after the video upload
+    # Send an emoji after video upload
     emoji = get_next_emoji()
     emoji_message = await m.reply_text(emoji)
-    
+
     # Track the sent emoji and its timestamp
     sent_emojis.append(emoji_message)
     sent_times.append(time.time())  # Save the current timestamp
 
-    # Clean up old emojis (older than 10-15 minutes)
+    # Clean up old emojis (older than 30 seconds)
     await cleanup_old_emojis()
 
     # Clean up files after sending
     os.remove(filename)
     os.remove(f"{filename}.jpg")
     await reply.delete(True)
-
-async def cleanup_old_emojis():
-    """Delete emojis that were sent more than 30 seconds ago."""
-    current_time = time.time()
-    for i in range(len(sent_emojis) - 1, -1, -1):  # Loop in reverse to delete old emojis
-        if current_time - sent_times[i] > 30:  # 30 seconds
-            await sent_emojis[i].delete()
-            # Remove the emoji and timestamp from the lists
-            del sent_emojis[i]
-            del sent_times[i]
-
