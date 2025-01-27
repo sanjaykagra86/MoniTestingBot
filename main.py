@@ -669,7 +669,7 @@ async def send_confirmation_message(chat_id, message):
 
 
 # Handler for the /fake_cookie command
-@app.on_message(filters.command("fake_cookie") & filters.private)
+@bot.on_message(filters.command("fake_cookie") & filters.private)
 async def fake_cookie_handler(client: Client, m: Message):
     """
     Command: /fake_cookie
@@ -698,6 +698,104 @@ async def fake_cookie_handler(client: Client, m: Message):
         os.remove("cookies.txt")
     except FileNotFoundError:
         pass  # Ignore if the file is already deleted
+
+
+#================txt master ============
+
+# Function to find the differences between two text files
+def find_differences(file1, file2):
+    """Compare two .txt files and return the lines that are in the first file but not the second."""
+    with open(file1, 'r') as f1:
+        file1_lines = f1.readlines()
+    
+    with open(file2, 'r') as f2:
+        file2_lines = f2.readlines()
+    
+    # Finding the difference (lines in file1 not in file2)
+    diff = [line for line in file1_lines if line not in file2_lines]
+    
+    return diff
+
+# Function to create a new file with the differing links and titles
+def create_diff_file(diff, output_filename="Moni🩷.txt"):
+    """Create a new file with the differing links."""
+    with open(output_filename, 'w') as f:
+        for line in diff:
+            f.write(line)
+
+
+# Handler for the /tcut command
+@bot.on_message(filters.command("tcut"))
+async def tcut_handler(client: Client, m: Message):
+    """
+    Command: /tcut
+    Allows the user to upload two .txt files, compares them, and generates a new file with the differences.
+    """
+    user_id = str(m.from_user.id)
+    
+    # Check subscription status
+    subscription_data = read_subscription_data()
+    
+    # Check if user is a premium user
+    if not any(user[0] == user_id for user in subscription_data):
+        await m.reply_text(
+            "🚫 **You are not a premium user.**\n\n"
+            "🔑 Please contact my admin at: **@SanjayKagra86** for subscription details."
+        )
+        return
+
+    # Ask for the first .txt file
+    await m.reply_text("📂 Please send the first .txt file.")
+    
+    # Wait for the first .txt file
+    first_file_message = await app.listen(m.chat.id, filters.document)
+
+    if not first_file_message.document.file_name.endswith('.txt'):
+        await m.reply_text("❌ Please send a valid .txt file.")
+        return
+    
+    # Save the first .txt file
+    first_file_path = f"first_file_{m.from_user.id}.txt"
+    await first_file_message.download(first_file_path)
+    
+    # Ask for the second .txt file
+    await m.reply_text("📂 Please send the second .txt file.")
+    
+    # Wait for the second .txt file
+    second_file_message = await app.listen(m.chat.id, filters.document)
+
+    if not second_file_message.document.file_name.endswith('.txt'):
+        await m.reply_text("❌ Please send a valid .txt file.")
+        return
+    
+    # Save the second .txt file
+    second_file_path = f"second_file_{m.from_user.id}.txt"
+    await second_file_message.download(second_file_path)
+
+    # Find differences between the two files
+    diff = find_differences(first_file_path, second_file_path)
+
+    # If no differences found
+    if not diff:
+        await m.reply_text("✅ No differences found between the two files.")
+        os.remove(first_file_path)
+        os.remove(second_file_path)
+        return
+
+    # Create the new file with differences
+    output_filename = "Moni🩷.txt"
+    create_diff_file(diff, output_filename)
+
+    # Send the generated file to the user
+    await client.send_document(m.chat.id, output_filename)
+
+    # Clean up the files
+    os.remove(first_file_path)
+    os.remove(second_file_path)
+    os.remove(output_filename)
+
+    # Confirmation message
+    await m.reply_text("✅ The file with the differing links has been sent.")
 
 
 #==============Start===================
