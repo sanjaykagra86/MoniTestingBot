@@ -748,7 +748,7 @@ async def tcut_handler(client: Client, m: Message):
     await m.reply_text("📂 Please send the first .txt file.")
     
     # Wait for the first .txt file
-    first_file_message = await app.listen(m.chat.id, filters.document)
+    first_file_message = await bot.listen(m.chat.id, filters.document)
 
     if not first_file_message.document.file_name.endswith('.txt'):
         await m.reply_text("❌ Please send a valid .txt file.")
@@ -762,7 +762,7 @@ async def tcut_handler(client: Client, m: Message):
     await m.reply_text("📂 Please send the second .txt file.")
     
     # Wait for the second .txt file
-    second_file_message = await app.listen(m.chat.id, filters.document)
+    second_file_message = await bot.listen(m.chat.id, filters.document)
 
     if not second_file_message.document.file_name.endswith('.txt'):
         await m.reply_text("❌ Please send a valid .txt file.")
