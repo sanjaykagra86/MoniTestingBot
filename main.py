@@ -700,7 +700,8 @@ async def fake_cookie_handler(client: Client, m: Message):
         pass  # Ignore if the file is already deleted
 
 
-#================txt master ============
+#============txt master ============
+
 
 # Function to find the differences between two text files
 def find_differences(file1, file2):
@@ -765,7 +766,15 @@ async def tcut_handler(client: Client, m: Message):
     # Save the first .txt file
     first_file_path = f"first_file_{m.from_user.id}.txt"
     await first_file_message.download(first_file_path)
+
+    # Check if the file exists after downloading
+    if not os.path.exists(first_file_path):
+        await subscription_msg.edit_text(f"❌ The first file {first_file_path} was not downloaded correctly.")
+        return
     
+    # Delete the first file message after download
+    await first_file_message.delete()
+
     # Ask for the second .txt file
     await subscription_msg.edit_text("📂 Please send the second .txt file.")
     
@@ -780,14 +789,13 @@ async def tcut_handler(client: Client, m: Message):
     second_file_path = f"second_file_{m.from_user.id}.txt"
     await second_file_message.download(second_file_path)
 
-    # Debugging: Check if files are downloaded
-    if not os.path.exists(first_file_path):
-        await subscription_msg.edit_text(f"❌ The first file {first_file_path} was not downloaded correctly.")
-        return
-    
+    # Check if the second file exists after downloading
     if not os.path.exists(second_file_path):
         await subscription_msg.edit_text(f"❌ The second file {second_file_path} was not downloaded correctly.")
         return
+
+    # Delete the second file message after download
+    await second_file_message.delete()
 
     # Find differences between the two files
     try:
@@ -820,7 +828,8 @@ async def tcut_handler(client: Client, m: Message):
     # Final confirmation message
     await subscription_msg.edit_text("✅ The file with the differing links has been sent.")
 
-#==============Start===================
+#===========Start============
+
 
 # Start command handler
 @bot.on_message(filters.command(["start"]))
