@@ -700,7 +700,8 @@ async def fake_cookie_handler(client: Client, m: Message):
         pass  # Ignore if the file is already deleted
 
 
-#============txt master ===========================
+#============txt master =============
+
 
 # Function to sanitize file names (remove spaces and special characters)
 def sanitize_filename(filename):
@@ -749,6 +750,11 @@ def create_diff_file(diff, output_filename="Moni_diff.txt"):
             f.write(line)
 
 
+# Create a directory for file downloads
+DOWNLOAD_DIR = 'downloads/'
+if not os.path.exists(DOWNLOAD_DIR):
+    os.makedirs(DOWNLOAD_DIR)  # Create the downloads directory if it doesn't exist
+
 # Handler for the /tcut command
 @bot.on_message(filters.command("tcut"))
 async def tcut_handler(client: Client, m: Message):
@@ -783,7 +789,7 @@ async def tcut_handler(client: Client, m: Message):
         return
     
     # Sanitize the file name to avoid special characters
-    first_file_path = sanitize_filename(f"first_file_{m.from_user.id}.txt")
+    first_file_path = os.path.join(DOWNLOAD_DIR, sanitize_filename(f"first_file_{m.from_user.id}.txt"))
     
     # Send a message about downloading the file
     await subscription_msg.edit_text(f"Downloading first file: {first_file_path}")
@@ -813,7 +819,7 @@ async def tcut_handler(client: Client, m: Message):
         return
     
     # Sanitize the file name to avoid special characters
-    second_file_path = sanitize_filename(f"second_file_{m.from_user.id}.txt")
+    second_file_path = os.path.join(DOWNLOAD_DIR, sanitize_filename(f"second_file_{m.from_user.id}.txt"))
     
     # Send a message about downloading the file
     await subscription_msg.edit_text(f"Downloading second file: {second_file_path}")
@@ -847,7 +853,7 @@ async def tcut_handler(client: Client, m: Message):
         return
 
     # Create the new file with differences
-    output_filename = "Moni_diff.txt"
+    output_filename = os.path.join(DOWNLOAD_DIR, "Moni_diff.txt")
     create_diff_file(diff, output_filename)
 
     # Send the generated file to the user
