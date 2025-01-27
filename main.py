@@ -700,8 +700,27 @@ async def fake_cookie_handler(client: Client, m: Message):
         pass  # Ignore if the file is already deleted
 
 
-#============txt master ============
+#============txt master ===========================
 
+# Function to sanitize file names (remove spaces and special characters)
+def sanitize_filename(filename):
+    # Replace spaces with underscores and remove non-Latin characters
+    sanitized_name = re.sub(r'[^a-zA-Z0-9_\-\.]', '_', filename)  # Replace any non-Latin character with an underscore
+    return sanitized_name
+
+# Function to read subscription data
+def read_subscription_data(file_name='subscription_data.txt'):
+    """Read subscription data from the file and return it as a list of tuples."""
+    subscription_data = []
+    try:
+        with open(file_name, 'r') as f:
+            for line in f:
+                user_id, expiration_date = line.strip().split()
+                subscription_data.append((user_id, expiration_date))
+    except FileNotFoundError:
+        # If the file doesn't exist, return an empty list
+        return []
+    return subscription_data
 
 # Function to find the differences between two text files
 def find_differences(file1, file2):
@@ -723,7 +742,7 @@ def find_differences(file1, file2):
     return diff
 
 # Function to create a new file with the differing links and titles
-def create_diff_file(diff, output_filename="Moni🩷.txt"):
+def create_diff_file(diff, output_filename="Moni_diff.txt"):
     """Create a new file with the differing links."""
     with open(output_filename, 'w') as f:
         for line in diff:
@@ -763,14 +782,22 @@ async def tcut_handler(client: Client, m: Message):
         await subscription_msg.edit_text("❌ Please send a valid .txt file.")
         return
     
-    # Save the first .txt file
-    first_file_path = f"first_file_{m.from_user.id}.txt"
+    # Sanitize the file name to avoid special characters
+    first_file_path = sanitize_filename(f"first_file_{m.from_user.id}.txt")
+    
+    # Send a message about downloading the file
+    await subscription_msg.edit_text(f"Downloading first file: {first_file_path}")
+    
+    # Download the file
     await first_file_message.download(first_file_path)
-
+    
     # Check if the file exists after downloading
     if not os.path.exists(first_file_path):
         await subscription_msg.edit_text(f"❌ The first file {first_file_path} was not downloaded correctly.")
         return
+
+    # Confirmation of successful download
+    await subscription_msg.edit_text(f"First file downloaded successfully: {first_file_path}")
     
     # Delete the first file message after download
     await first_file_message.delete()
@@ -785,15 +812,23 @@ async def tcut_handler(client: Client, m: Message):
         await subscription_msg.edit_text("❌ Please send a valid .txt file.")
         return
     
-    # Save the second .txt file
-    second_file_path = f"second_file_{m.from_user.id}.txt"
+    # Sanitize the file name to avoid special characters
+    second_file_path = sanitize_filename(f"second_file_{m.from_user.id}.txt")
+    
+    # Send a message about downloading the file
+    await subscription_msg.edit_text(f"Downloading second file: {second_file_path}")
+    
+    # Download the file
     await second_file_message.download(second_file_path)
-
+    
     # Check if the second file exists after downloading
     if not os.path.exists(second_file_path):
         await subscription_msg.edit_text(f"❌ The second file {second_file_path} was not downloaded correctly.")
         return
 
+    # Confirmation of successful download
+    await subscription_msg.edit_text(f"Second file downloaded successfully: {second_file_path}")
+    
     # Delete the second file message after download
     await second_file_message.delete()
 
@@ -812,7 +847,7 @@ async def tcut_handler(client: Client, m: Message):
         return
 
     # Create the new file with differences
-    output_filename = "Moni🩷.txt"
+    output_filename = "Moni_diff.txt"
     create_diff_file(diff, output_filename)
 
     # Send the generated file to the user
@@ -827,6 +862,7 @@ async def tcut_handler(client: Client, m: Message):
 
     # Final confirmation message
     await subscription_msg.edit_text("✅ The file with the differing links has been sent.")
+
 
 #===========Start============
 
