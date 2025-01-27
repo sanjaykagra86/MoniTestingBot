@@ -705,6 +705,11 @@ async def fake_cookie_handler(client: Client, m: Message):
 # Function to find the differences between two text files
 def find_differences(file1, file2):
     """Compare two .txt files and return the lines that are in the first file but not the second."""
+    if not os.path.exists(file1):
+        raise FileNotFoundError(f"{file1} not found.")
+    if not os.path.exists(file2):
+        raise FileNotFoundError(f"{file2} not found.")
+    
     with open(file1, 'r') as f1:
         file1_lines = f1.readlines()
     
@@ -733,25 +738,28 @@ async def tcut_handler(client: Client, m: Message):
     """
     user_id = str(m.from_user.id)
     
+    # Send initial message asking for subscription
+    subscription_msg = await m.reply_text("Checking subscription... Please wait.")
+    
     # Check subscription status
     subscription_data = read_subscription_data()
     
     # Check if user is a premium user
     if not any(user[0] == user_id for user in subscription_data):
-        await m.reply_text(
+        await subscription_msg.edit_text(
             "🚫 **You are not a premium user.**\n\n"
             "🔑 Please contact my admin at: **@SanjayKagra86** for subscription details."
         )
         return
 
     # Ask for the first .txt file
-    await m.reply_text("📂 Please send the first .txt file.")
+    await subscription_msg.edit_text("📂 Please send the first .txt file.")
     
     # Wait for the first .txt file
     first_file_message = await bot.listen(m.chat.id, filters.document)
 
     if not first_file_message.document.file_name.endswith('.txt'):
-        await m.reply_text("❌ Please send a valid .txt file.")
+        await subscription_msg.edit_text("❌ Please send a valid .txt file.")
         return
     
     # Save the first .txt file
@@ -759,25 +767,38 @@ async def tcut_handler(client: Client, m: Message):
     await first_file_message.download(first_file_path)
     
     # Ask for the second .txt file
-    await m.reply_text("📂 Please send the second .txt file.")
+    await subscription_msg.edit_text("📂 Please send the second .txt file.")
     
     # Wait for the second .txt file
     second_file_message = await bot.listen(m.chat.id, filters.document)
 
     if not second_file_message.document.file_name.endswith('.txt'):
-        await m.reply_text("❌ Please send a valid .txt file.")
+        await subscription_msg.edit_text("❌ Please send a valid .txt file.")
         return
     
     # Save the second .txt file
     second_file_path = f"second_file_{m.from_user.id}.txt"
     await second_file_message.download(second_file_path)
 
+    # Debugging: Check if files are downloaded
+    if not os.path.exists(first_file_path):
+        await subscription_msg.edit_text(f"❌ The first file {first_file_path} was not downloaded correctly.")
+        return
+    
+    if not os.path.exists(second_file_path):
+        await subscription_msg.edit_text(f"❌ The second file {second_file_path} was not downloaded correctly.")
+        return
+
     # Find differences between the two files
-    diff = find_differences(first_file_path, second_file_path)
+    try:
+        diff = find_differences(first_file_path, second_file_path)
+    except FileNotFoundError as e:
+        await subscription_msg.edit_text(str(e))
+        return
 
     # If no differences found
     if not diff:
-        await m.reply_text("✅ No differences found between the two files.")
+        await subscription_msg.edit_text("✅ No differences found between the two files.")
         os.remove(first_file_path)
         os.remove(second_file_path)
         return
@@ -787,6 +808,8 @@ async def tcut_handler(client: Client, m: Message):
     create_diff_file(diff, output_filename)
 
     # Send the generated file to the user
+    await subscription_msg.edit_text("✅ Differences found! Sending the generated file...")
+
     await client.send_document(m.chat.id, output_filename)
 
     # Clean up the files
@@ -794,9 +817,8 @@ async def tcut_handler(client: Client, m: Message):
     os.remove(second_file_path)
     os.remove(output_filename)
 
-    # Confirmation message
-    await m.reply_text("✅ The file with the differing links has been sent.")
-
+    # Final confirmation message
+    await subscription_msg.edit_text("✅ The file with the differing links has been sent.")
 
 #==============Start===================
 
