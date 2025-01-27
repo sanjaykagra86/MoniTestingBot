@@ -626,6 +626,82 @@ async def ytplaylist_to_txt(client: Client, message: Message):
     else:
         await message.reply_text("⚠️ **Unable to retrieve videos. Please check the URL.**")
 
+#=======================Fake-Cookies-Yt=============
+
+import random
+import string
+import os
+from pyrogram import Client, filters
+from pyrogram.types import Message
+
+# Admin user ID (change to your actual Telegram ID)
+ADMIN_ID = 5548106944  # Replace this with your admin ID
+
+# Function to generate a random string of letters and digits
+def random_string(length=10):
+    """Generate a random string of fixed length."""
+    return ''.join(random.choice(string.ascii_letters + string.digits) for _ in range(length))
+
+# Function to generate a fake cookies.txt file
+def generate_fake_cookies(file_name='cookies.txt', num_cookies=5):
+    """Generate a fake cookies.txt file with random data."""
+    with open(file_name, 'w') as f:
+        # Write the cookie file header
+        f.write("# HTTP Cookie File\n")
+        
+        # Generate fake cookies
+        for _ in range(num_cookies):
+            domain = ".youtube.com"  # Target domain (can be customized)
+            flag = "TRUE"
+            path = "/"
+            secure = "FALSE"
+            expiration = "2147483647"  # Far future date (Unix timestamp)
+            name = random_string(random.randint(5, 10))  # Random cookie name
+            value = random_string(random.randint(10, 20))  # Random cookie value
+            
+            # Write the cookie line to the file
+            f.write(f"{domain}\t{flag}\t{path}\t{secure}\t{expiration}\t{name}\t{value}\n")
+
+# Function to send a confirmation message to the user
+async def send_confirmation_message(chat_id, message):
+    """Send a confirmation message to the user."""
+    await app.send_message(chat_id, message)
+
+
+# Handler for the /fake_cookie command
+@app.on_message(filters.command("fake_cookie") & filters.private)
+async def fake_cookie_handler(client: Client, m: Message):
+    """
+    Command: /fake_cookie
+    Allows the admin to generate and send a fake cookies file.
+    """
+    # Ensure the user is the admin
+    if m.from_user.id != ADMIN_ID:
+        await m.reply_text("🚫 You are not authorized to use this command.")
+        return
+
+    # Generate the fake cookies file
+    generate_fake_cookies()
+
+    # Send the cookies file to the user
+    try:
+        await client.send_document(m.chat.id, "cookies.txt")
+    except Exception as e:
+        await m.reply_text(f"❌ An error occurred while sending the file: {e}")
+        return
+
+    # Send a success confirmation message
+    await send_confirmation_message(m.chat.id, "✅ Fake cookies file has been generated and sent.")
+
+    # Optionally, delete the file after sending
+    try:
+        os.remove("cookies.txt")
+    except FileNotFoundError:
+        pass  # Ignore if the file is already deleted
+
+
+#==============Start===================
+
 # Start command handler
 @bot.on_message(filters.command(["start"]))
 async def start_command(bot: Client, message: Message):
