@@ -1,33 +1,30 @@
-#FROM python:3.9.7-slim-buster
 FROM python:3.10.8-slim-buster
 
+# Install necessary dependencies
 RUN apt-get update -y && apt-get upgrade -y \
-    && apt-get install -y --no-install-recommends gcc libffi-dev musl-dev ffmpeg aria2 python3-pip \
+    && apt-get install -y --no-install-recommends \
+    gcc \
+    libffi-dev \
+    musl-dev \
+    ffmpeg \
+    aria2 \
+    libsm6 \
+    libxext6 \
+    python3-pip \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
+# Copy project files
 COPY . /app/
 WORKDIR /app/
 
+# Install Python dependencies
+RUN pip3 install --upgrade pip setuptools
 RUN pip3 install -r requirements.txt
+RUN pip3 install moviepy ffmpeg-python opencv-python pytube yt-dlp selenium cloudscraper
 
-RUN pip3 install setuptools
-
-RUN pip3 install moviepy
-
-RUN pip3 install ffmpeg-python opencv-python
-
-RUN pip3 install pytube
-
-RUN pip3 install yt-dlp
-
-RUN pip3 install -U yt-dlp
-
-RUN pip3 install selenium
-
-RUN pip3 install cloudscraper
-
+# Set environment variable for cookies
 ENV COOKIES_FILE_PATH="/app/youtube_cookies.txt"
 
-#CMD ["python3", "modules/main.py"]
+# Start Gunicorn and your Python app in the background
 CMD gunicorn app:app & python3 main.py
