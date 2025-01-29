@@ -1816,9 +1816,6 @@ async def moni_handler(client: Client, m: Message):
 
             elif "youporn.com" in url:
                 cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
-
-            # Run the command to download the video
-            subprocess.run(cmd, shell=True)
             
             # Handle master.mpd URLs
             elif '/master.mpd' in url:
