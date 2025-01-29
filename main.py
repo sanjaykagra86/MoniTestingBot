@@ -1494,7 +1494,11 @@ async def moni_handler(client: Client, m: Message):
              response = requests.get('https://api.classplusapp.com/cams/uploader/video/jw-signed-url', headers=headers, params=params)
              url = response.json()['url']
 
-            elif "streamtape.com" in url:
+            # Sanitizing the name
+            name1 = links[i][0].replace("\t", "").replace(":", "").replace("/", "").replace("+", "").replace("#", "").replace("|", "").replace("@", "").replace("*", "").replace(".", "").replace("https", "").replace("http", "").strip()
+            name = f'{str(count).zfill(3)}) {name1[:60]}'
+
+            elif "streamtape.to" in url:
                 cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
 
             elif "gofile.io" in url:
