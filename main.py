@@ -1498,7 +1498,7 @@ async def moni_handler(client: Client, m: Message):
             name1 = links[i][0].replace("\t", "").replace(":", "").replace("/", "").replace("+", "").replace("#", "").replace("|", "").replace("@", "").replace("*", "").replace(".", "").replace("https", "").replace("http", "").strip()
             name = f'{str(count).zfill(3)}) {name1[:60]}'
 
-            elif "streamtape.to" in url:
+            if "streamtape.to" in url:
                 cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
 
             elif "gofile.io" in url:
