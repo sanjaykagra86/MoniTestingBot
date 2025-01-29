@@ -21,7 +21,8 @@ WORKDIR /app/
 # Install Python dependencies
 RUN pip3 install --upgrade pip setuptools
 RUN pip3 install -r requirements.txt
-RUN pip3 install moviepy ffmpeg-python opencv-python pytube yt-dlp selenium cloudscraper
+RUN pip3 install ffmpeg-python opencv-python pytube yt-dlp selenium cloudscraper
+RUN pip3 install --no-cache-dir moviepy
 
 # Set environment variable for cookies
 ENV COOKIES_FILE_PATH="/app/youtube_cookies.txt"
