@@ -876,11 +876,11 @@ async def tcut_handler(client: Client, m: Message):
 
 import os
 import shutil
-from moviepy import moviepy.editor as mp
 import speech_recognition as sr
 import cv2
 from fpdf import FPDF
 from pyrogram import Client, filters
+from moviepy import moviepy.editor as mp
 
 # 🔹 Extract Audio from Video
 def extract_audio(video_path):
