@@ -1,5 +1,5 @@
 # Use a more recent Python version for better performance
-FROM python:3.11.6-slim-buster
+FROM python:3.10.8-slim-buster
 
 # Update and install necessary system dependencies
 RUN apt-get update -y && apt-get upgrade -y \
