@@ -876,7 +876,7 @@ async def tcut_handler(client: Client, m: Message):
 
 import os
 import shutil
-import moviepy.editor as mp
+from moviepy import moviepy.editor as mp
 import speech_recognition as sr
 import cv2
 from fpdf import FPDF
