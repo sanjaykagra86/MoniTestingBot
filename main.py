@@ -868,14 +868,244 @@ async def tcut_handler(client: Client, m: Message):
 
     # Final confirmation message
     await subscription_msg.edit_text("✅ The file with the differing links has been sent.")
+    
+
+#=============Video-To-Pdf-Notes==========
 
 
-#===========Start============
+
+import os
+import shutil
+import moviepy.editor as mp
+import speech_recognition as sr
+import cv2
+from fpdf import FPDF
+from pyrogram import Client, filters
+
+# 🔹 Extract Audio from Video
+def extract_audio(video_path):
+    audio_path = "audio.wav"
+    mp.VideoFileClip(video_path).audio.write_audiofile(audio_path, codec="pcm_s16le")
+    return audio_path
+
+# 🔹 Convert Audio to Text (Smart Notes)
+def audio_to_text(audio_path):
+    recognizer = sr.Recognizer()
+    with sr.AudioFile(audio_path) as source:
+        audio_data = recognizer.record(source)
+    return recognizer.recognize_google(audio_data, language="hi-IN")  # Supports Hindi & English
+
+# 🔹 Extract Frames from Video
+def extract_frames(video_path):
+    frames_folder = "frames"
+    os.makedirs(frames_folder, exist_ok=True)
+    
+    cap = cv2.VideoCapture(video_path)
+    total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+    frame_interval = max(1, total_frames // 10)  # Take only key frames
+
+    frame_count = 0
+    extracted = 0
+    while True:
+        success, frame = cap.read()
+        if not success:
+            break
+        if frame_count % frame_interval == 0:
+            cv2.imwrite(os.path.join(frames_folder, f"frame_{extracted}.jpg"), frame)
+            extracted += 1
+        frame_count += 1
+    cap.release()
+    return frames_folder
+
+# 🔹 Create a Beautiful PDF from Text
+def save_text_as_pdf(text, pdf_path):
+    pdf = FPDF()
+    pdf.add_page()
+    pdf.set_font("Arial", style='', size=12)
+    pdf.multi_cell(0, 10, text, border=0, align="L")
+    pdf.output(pdf_path)
+
+# 🔹 Create a PDF from Frames
+def frames_to_pdf(frames_folder, pdf_path):
+    pdf = FPDF()
+    for img in sorted(os.listdir(frames_folder)):
+        pdf.add_page()
+        pdf.image(os.path.join(frames_folder, img), x=10, y=10, w=180)
+    pdf.output(pdf_path)
+
+# 🔹 Create a Combined PDF (Text + Frames)
+def create_combined_pdf(text, frames_folder, pdf_path):
+    pdf = FPDF()
+    pdf.add_page()
+    pdf.set_font("Arial", style='', size=12)
+    pdf.multi_cell(0, 10, f"📖 Audio Notes:\n\n{text}\n\n", border=0, align="L")
+    
+    for img in sorted(os.listdir(frames_folder)):
+        pdf.add_page()
+        pdf.image(os.path.join(frames_folder, img), x=10, y=10, w=180)
+
+    pdf.output(pdf_path)
+
+# 🔹 Bot Command: Video to Smart Audio Notes
+@bot.on_message(filters.command("audio_notes"))
+async def process_audio_notes(client, message):
+    user_id = str(message.from_user.id)
+
+    if not check_subscription(user_id):
+        await message.reply_text(
+            "🚫 **Access Denied!**\n\n"
+            "🔑 **Oops!** It seems you're not a premium user. To unlock this feature, please contact the admin at: **@SanjayKagra86**.\n\n"
+            "✨ **Upgrade Now** for premium benefits!"
+        )
+        return
+
+    msg = await message.reply("📥 **Upload your video** for **Smart Audio Notes** conversion. I'm ready to process it...🎬")
+
+    # Wait for the user to send a video
+    video_message = await bot.listen(message.chat.id, filters.video)
+
+    video_path = await video_message.download()
+
+    # Editable message after video upload
+    await msg.edit("✅ **Video Uploaded Successfully!**\nProcessing your **Audio Notes**...🎧 Please wait...")
+
+    # Process video
+    audio_path = extract_audio(video_path)
+    text = audio_to_text(audio_path)
+
+    # Ask the user to provide a name for the PDF
+    await msg.edit("🔧 **Choose a name for your PDF** or type `default` for the default name:")
+    response = await bot.listen(message.chat.id)
+
+    pdf_name = response.text.strip()
+    if pdf_name.lower() == "default":
+        pdf_name = "audio_notes"  # Default name if the user doesn't specify one
+
+    pdf_path = f"{pdf_name}.pdf"
+    save_text_as_pdf(text, pdf_path)
+
+    # Editable message before sending the PDF
+    await msg.edit("✨ **Almost Done!**\nI'm preparing your **Audio Notes PDF**... 📄")
+
+    await message.reply_document(pdf_path, caption="📄 **Here are your Smart Audio Notes!**\n\n🔍 A detailed breakdown of the audio is now available.")
+
+    # Editable message after PDF is sent
+    await msg.edit("✅ **PDF Sent Successfully!**\nYour **Smart Audio Notes** are ready for download.")
+
+    os.remove(video_path)
+    os.remove(audio_path)
+    os.remove(pdf_path)
+
+# 🔹 Bot Command: Video to Smart Frames Notes
+@bot.on_message(filters.command("frames_notes"))
+async def process_frames_notes(client, message):
+    user_id = str(message.from_user.id)
+
+    if not check_subscription(user_id):
+        await message.reply_text(
+            "🚫 **Oops!** Access Restricted.\n\n"
+            "🔑 You're not a premium user yet! To get exclusive access to **Frames Notes**, contact the admin at: **@SanjayKagra86**.\n\n"
+            "✨ **Become a Premium Member Now** for instant access!"
+        )
+        return
+
+    msg = await message.reply("📥 **Please upload your video** to extract key frames for **Smart Frames Notes**...")
+
+    # Wait for the user to send a video
+    video_message = await bot.listen(message.chat.id, filters.video)
+
+    video_path = await video_message.download()
+
+    # Editable message after video upload
+    await msg.edit("✅ **Video Uploaded Successfully!**\nExtracting key frames... 📸 Please wait...")
+
+    # Process video
+    frames_folder = extract_frames(video_path)
+    
+    # Ask the user to provide a name for the PDF
+    await msg.edit("🔧 **Choose a name for your PDF** or type `default` for the default name:")
+    response = await bot.listen(message.chat.id)
+
+    pdf_name = response.text.strip()
+    if pdf_name.lower() == "default":
+        pdf_name = "frames_notes"  # Default name if the user doesn't specify one
+
+    pdf_path = f"{pdf_name}.pdf"
+    frames_to_pdf(frames_folder, pdf_path)
+
+    # Editable message before sending the PDF
+    await msg.edit("✨ **Almost Done!**\nPreparing your **Frames Notes PDF**... 📄")
+
+    await message.reply_document(pdf_path, caption="📄 **Here are your Smart Frames Notes!**\n\n📸 Key moments from your video are now captured in a PDF!")
+
+    # Editable message after PDF is sent
+    await msg.edit("✅ **PDF Sent Successfully!**\nYour **Smart Frames Notes** are now ready for download.")
+
+    os.remove(video_path)
+    shutil.rmtree(frames_folder)
+    os.remove(pdf_path)
+
+# 🔹 Bot Command: Video to Smart Combined Notes
+@bot.on_message(filters.command("combined_notes"))
+async def process_combined_notes(client, message):
+    user_id = str(message.from_user.id)
+
+    if not check_subscription(user_id):
+        await message.reply_text(
+            "🚫 **Access Denied!**\n\n"
+            "🔑 **Sorry!** You need a premium subscription to unlock this feature. Please contact the admin at: **@SanjayKagra86** to upgrade.\n\n"
+            "✨ **Get Premium** for combined video notes in both audio and frame format!"
+        )
+        return
+
+    msg = await message.reply("📥 **Upload your video** for **Smart Combined Notes** (Audio + Frames). I’m working on making your notes awesome... 🎥🎧")
+
+    # Wait for the user to send a video
+    video_message = await bot.listen(message.chat.id, filters.video)
+
+    video_path = await video_message.download()
+
+    # Editable message after video upload
+    await msg.edit("✅ **Video Uploaded Successfully!**\nExtracting audio and frames... Please wait...")
+
+    # Process video
+    audio_path = extract_audio(video_path)
+    text = audio_to_text(audio_path)
+
+    frames_folder = extract_frames(video_path)
+
+    # Ask the user to provide a name for the PDF
+    await msg.edit("🔧 **Choose a name for your PDF** or type `default` for the default name:")
+    response = await bot.listen(message.chat.id)
+
+    pdf_name = response.text.strip()
+    if pdf_name.lower() == "default":
+        pdf_name = "combined_notes"  # Default name if the user doesn't specify one
+
+    pdf_path = f"{pdf_name}.pdf"
+    create_combined_pdf(text, frames_folder, pdf_path)
+
+    # Editable message before sending the PDF
+    await msg.edit("✨ **Almost Done!**\nPreparing your **Combined Notes PDF**... 📄")
+
+    await message.reply_document(pdf_path, caption="📄 **Here are your Smart Combined Notes!**\n\n🔄 A combination of audio notes and key frames, all in one PDF!")
+
+    # Editable message after PDF is sent
+    await msg.edit("✅ **PDF Sent Successfully!**\nYour **Smart Combined Notes** are ready for download.")
+
+    os.remove(video_path)
+    os.remove(audio_path)
+    shutil.rmtree(frames_folder)
+    os.remove(pdf_path)
+
+
+#===========Start===========
 
 
 # Start command handler
 @bot.on_message(filters.command(["start"]))
 async def start_command(bot: Client, message: Message):
+    
     # Send a loading message
     loading_message = await bot.send_message(
         chat_id=message.chat.id,
