@@ -1493,6 +1493,100 @@ async def moni_handler(client: Client, m: Message):
              params = (('url', f'{url}'),)
              response = requests.get('https://api.classplusapp.com/cams/uploader/video/jw-signed-url', headers=headers, params=params)
              url = response.json()['url']
+
+            elif "streamtape.com" in url:
+                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
+
+            elif "gofile.io" in url:
+                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
+  
+            elif "bilibili.com" in url:
+                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
+
+            elif "twitch.tv" in url:
+                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
+
+            elif "dailymotion.com" in url:
+                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
+
+            elif "facebook.com" in url:
+                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
+
+            elif "tiktok.com" in url:
+                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
+
+            elif "bitchute.com" in url:
+                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
+
+            elif "twitter.com" in url:
+                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
+
+             # Additional platforms added
+            elif "vimeo.com" in url:
+                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
+
+            elif "periscope.tv" in url:
+                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
+
+            elif "peertube" in url:
+                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
+     
+            elif "metacafe.com" in url:
+                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
+
+            elif "archive.org" in url:
+                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
+
+            elif "rumble.com" in url:
+                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
+
+            elif "vk.com" in url:
+                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
+ 
+            elif "zippyshare.com" in url:
+                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
+
+            elif "coub.com" in url:
+                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
+
+            elif "giphy.com" in url:
+                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
+
+            elif "soundcloud.com" in url:
+                cmd = f'yt-dlp -o "{name}.mp3" "{url}"'
+
+            elif "mixcloud.com" in url:
+                cmd = f'yt-dlp -o "{name}.mp3" "{url}"'
+
+            elif "flickr.com" in url:
+                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
+
+            elif "xvideos.com" in url:
+                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
+
+            elif "pornhub.com" in url:
+                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
+
+            elif "xhamster.com" in url:
+                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
+
+            elif "redtube.com" in url:
+                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
+
+            elif "tnaflix.com" in url:
+                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
+
+            elif "spankbang.com" in url:
+                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
+
+            elif "beeg.com" in url:
+                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
+
+            elif "youporn.com" in url:
+                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
+
+            # Run the command to download the video
+            subprocess.run(cmd, shell=True)
             
             # Handle master.mpd URLs
             elif '/master.mpd' in url:
