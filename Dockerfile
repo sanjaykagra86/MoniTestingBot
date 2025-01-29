@@ -11,6 +11,8 @@ WORKDIR /app/
 
 RUN pip3 install -r requirements.txt
 
+RUN pip3 install setuptools
+
 RUN pip3 install moviepy
 
 RUN pip3 install ffmpeg-python opencv-python
