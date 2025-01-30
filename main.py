@@ -1104,67 +1104,63 @@ async def process_frames_notes(client, message):
         if os.path.exists(pdf_path):
             os.remove(pdf_path)
 
+
 # 🔹 Bot Command: Video to Smart Combined Notes
-@bot.on_message(filters.command('combined_notes'))
-async def combined_notes_handler(client, message):
+@bot.on_message(filters.command("combined_notes"))
+async def process_combined_notes(client, message):
+    user_id = str(message.from_user.id)
+
+    if not check_subscription(user_id):
+        await message.reply_text(
+            "🚫 Access Denied!\n\n"
+            "🔑 Sorry! You need a premium subscription to unlock this feature. Please contact the admin at: @SanjayKagra86 to upgrade.\n\n"
+            "✨ Get Premium for combined video notes in both audio and frame format!"
+        )
+        return
+
+    msg = await message.reply("📥 Upload your video for Smart Combined Notes (Audio + Frames). I’m working on making your notes awesome... 🎥🎧")
+
     try:
-        user_id = str(message.from_user.id)
-
-        # Check subscription status
-        if not check_subscription(user_id):
-            await message.reply_text(
-                "🚫 Oops! Access Restricted.\n\n"
-                "🔑 You're not a premium user yet! To get exclusive access to Frames Notes, contact the admin at: @SanjayKagra86.\n\n"
-                "✨ Become a Premium Member Now for instant access!"
-            )
-            return
-        
-        # Initial message asking the user to upload a video
-        msg = await message.reply_text("📹 Please send a video file to proceed.")
-
         # Wait for the user to send a video
-        def check_video(msg):
-            return msg.from_user.id == message.from_user.id and msg.video
+        video_message = await bot.listen(message.chat.id, filters.video)
+        video_path = await video_message.download()
 
-        # Wait for video upload
-        video_msg = await bot.wait_for_message(filters=check_video)
+        await msg.edit("✅ Video Uploaded Successfully!\nExtracting audio and frames... Please wait...")
 
-        if not video_msg.video:
-            await msg.edit("❌ No video received. Please send a valid video file.")
+        # Process video (audio extraction)
+        audio_path = extract_audio(video_path)
+        if not audio_path:
+            await msg.edit("❌ Failed to extract audio. Please try again.")
             return
 
-        # After video upload is confirmed, inform the user
-        await msg.edit("✅ Video uploaded successfully! Processing the video now...")
-
-        video = video_msg.video
-        video_path = f"temp_video/{video.file_id}.mp4"
-        await bot.download_media(video, video_path)
-
-        # Step 1: Extract audio and convert it to text (Speech to Text)
-        audio_path = f"temp_audio/{video.file_id}.mp3"
-        extract_audio(video_path, audio_path)
-
-        # Convert audio to text (Speech to Text)
-        audio_text = speech_to_text(audio_path)
-        
-        # Step 2: Extract frames from the video
-        frames_folder = f"temp_frames/{video.file_id}/"
-        os.makedirs(frames_folder, exist_ok=True)
-        extract_frames(video_path, frames_folder)
-
-        # Step 3: Combine audio text and frames into one PDF
-        await msg.edit("🖋 Generating your combined notes PDF...")
-
-        # Creating combined PDF from audio text and frames
-        pdf_path = f"combined_notes_{video.file_id}.pdf"
-        if not create_combined_pdf(audio_text, frames_folder, pdf_path):
-            await msg.edit("❌ Failed to create the Combined PDF. Please try again.")
+        text = audio_to_text(audio_path)
+        if not text:
+            await msg.edit("❌ Failed to convert audio to text. Please try again.")
             return
 
-        await msg.edit("✨ Almost Done! Preparing your Combined Notes PDF... 📄")
+        # Process video (frame extraction)
+        frames_folder = extract_frames(video_path)
+        if not frames_folder:
+            await msg.edit("❌ Failed to extract frames. Please try again.")
+            return
 
-        # Send the generated PDF to the user
-        await message.reply_document(pdf_path, caption="📄 Here are your Smart Combined Notes!\n\n🎥 Audio Notes and 📸 Frames combined into one PDF.")
+        # Ask the user to provide a name for the PDF
+        await msg.edit("🔧 Choose a name for your PDF or type default for the default name:")
+        response = await bot.listen(message.chat.id)
+
+        pdf_name = response.text.strip()
+        if pdf_name.lower() == "default":
+            pdf_name = "combined_notes"  # Default name if the user doesn't specify one
+
+        pdf_path = f"{pdf_name}.pdf"
+
+        # Create combined PDF (audio + frames)
+        if not create_combined_pdf(text, frames_folder, pdf_path):
+            await msg.edit("❌ Failed to create combined PDF. Please try again.")
+            return
+
+        await msg.edit("✨ Almost Done!\nI'm preparing your Combined Notes PDF... 📄")
+        await message.reply_document(pdf_path, caption="📄 Here are your Smart Combined Notes!\n\n📸 Audio & Frame-based notes are now combined in a single PDF!")
 
         await msg.edit("✅ PDF Sent Successfully!\nYour Smart Combined Notes are ready for download.")
 
@@ -1176,10 +1172,10 @@ async def combined_notes_handler(client, message):
             os.remove(video_path)
         if os.path.exists(audio_path):
             os.remove(audio_path)
-        if os.path.exists(frames_folder):
-            shutil.rmtree(frames_folder)
         if os.path.exists(pdf_path):
             os.remove(pdf_path)
+        if os.path.exists(frames_folder):
+            shutil.rmtree(frames_folder)
 
 
 #===========Start============
