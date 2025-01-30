@@ -871,6 +871,283 @@ async def tcut_handler(client: Client, m: Message):
     await subscription_msg.edit_text("✅ The file with the differing links has been sent.")
 
 
+#==========Notes===========
+
+import os
+import shutil
+import ffmpeg
+import speech_recognition as sr
+import cv2
+from fpdf import FPDF
+from pyrogram import Client, filters
+
+# 🔹 Bot Configuration
+bot = Client("bot", api_id="YOUR_API_ID", api_hash="YOUR_API_HASH", bot_token="YOUR_BOT_TOKEN")
+
+# 🔹 Subscription Data Reading
+def read_subscription_data():
+    try:
+        with open("subscription_data.txt", "r") as file:
+            return [line.strip().split() for line in file.readlines()]
+    except FileNotFoundError:
+        return []
+
+# 🔹 Check Subscription Status
+def check_subscription(user_id):
+    subscription_data = read_subscription_data()
+    return any(user[0] == user_id for user in subscription_data)
+
+# 🔹 Extract Audio from Video Using ffmpeg
+def extract_audio(video_path):
+    try:
+        audio_path = "audio.wav"
+        ffmpeg.input(video_path).output(audio_path).run(overwrite_output=True)
+        return audio_path
+    except Exception as e:
+        print(f"Error extracting audio: {e}")
+        return None
+
+# 🔹 Convert Audio to Text (Smart Notes)
+def audio_to_text(audio_path):
+    try:
+        recognizer = sr.Recognizer()
+        with sr.AudioFile(audio_path) as source:
+            audio_data = recognizer.record(source)
+        return recognizer.recognize_google(audio_data, language="hi-IN")  # Supports Hindi & English
+    except Exception as e:
+        print(f"Error converting audio to text: {e}")
+        return None
+
+# 🔹 Extract Frames from Video Using OpenCV
+def extract_frames(video_path):
+    try:
+        frames_folder = "frames"
+        os.makedirs(frames_folder, exist_ok=True)
+
+        cap = cv2.VideoCapture(video_path)
+        total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+        frame_interval = max(1, total_frames // 10)  # Take only key frames
+
+        frame_count = 0
+        extracted = 0
+        while True:
+            success, frame = cap.read()
+            if not success:
+                break
+            if frame_count % frame_interval == 0:
+                cv2.imwrite(os.path.join(frames_folder, f"frame_{extracted}.jpg"), frame)
+                extracted += 1
+            frame_count += 1
+        cap.release()
+        return frames_folder
+    except Exception as e:
+        print(f"Error extracting frames: {e}")
+        return None
+
+# 🔹 Create a Beautiful PDF from Text
+def save_text_as_pdf(text, pdf_path):
+    try:
+        pdf = FPDF()
+        pdf.add_page()
+        pdf.set_font("Arial", style='', size=12)
+        pdf.multi_cell(0, 10, text, border=0, align="L")
+        pdf.output(pdf_path)
+        return True
+    except Exception as e:
+        print(f"Error saving PDF: {e}")
+        return False
+
+# 🔹 Create a PDF from Frames
+def frames_to_pdf(frames_folder, pdf_path):
+    try:
+        pdf = FPDF()
+        for img in sorted(os.listdir(frames_folder)):
+            pdf.add_page()
+            pdf.image(os.path.join(frames_folder, img), x=10, y=10, w=180)
+        pdf.output(pdf_path)
+        return True
+    except Exception as e:
+        print(f"Error creating frames PDF: {e}")
+        return False
+
+# 🔹 Create a Combined PDF (Text + Frames)
+def create_combined_pdf(text, frames_folder, pdf_path):
+    try:
+        pdf = FPDF()
+        pdf.add_page()
+        pdf.set_font("Arial", style='', size=12)
+        pdf.multi_cell(0, 10, f"📖 Audio Notes:\n\n{text}\n\n", border=0, align="L")
+
+        for img in sorted(os.listdir(frames_folder)):
+            pdf.add_page()
+            pdf.image(os.path.join(frames_folder, img), x=10, y=10, w=180)
+
+        pdf.output(pdf_path)
+        return True
+    except Exception as e:
+        print(f"Error creating combined PDF: {e}")
+        return False
+
+# 🔹 Bot Command: Video to Smart Audio Notes
+@bot.on_message(filters.command("audio_notes"))
+async def process_audio_notes(client, message):
+    user_id = str(message.from_user.id)
+
+    if not check_subscription(user_id):
+        await message.reply_text(
+            "🚫 Access Denied!\n\n"
+            "🔑 Oops! It seems you're not a premium user. To unlock this feature, please contact the admin at: @SanjayKagra86.\n\n"
+            "✨ Upgrade Now for premium benefits!"
+        )
+        return
+
+    msg = await message.reply("📥 Upload your video for Smart Audio Notes conversion. I'm ready to process it...🎬")
+
+    try:
+        # Wait for the user to send a video
+        video_message = await bot.listen(message.chat.id, filters.video)
+        video_path = await video_message.download()
+
+        await msg.edit("✅ Video Uploaded Successfully!\nProcessing your Audio Notes...🎧 Please wait...")
+
+        # Process video
+        audio_path = extract_audio(video_path)
+        if not audio_path:
+            await msg.edit("❌ Failed to extract audio. Please try again.")
+            return
+
+        text = audio_to_text(audio_path)
+        if not text:
+            await msg.edit("❌ Failed to convert audio to text. Please try again.")
+            return
+
+        # Ask the user to provide a name for the PDF
+        await msg.edit("🔧 Choose a name for your PDF or type default for the default name:")
+        response = await bot.listen(message.chat.id)
+
+        pdf_name = response.text.strip()
+        if pdf_name.lower() == "default":
+            pdf_name = "audio_notes"  # Default name if the user doesn't specify one
+
+        pdf_path = f"{pdf_name}.pdf"
+        if not save_text_as_pdf(text, pdf_path):
+            await msg.edit("❌ Failed to create PDF. Please try again.")
+            return
+
+        await msg.edit("✨ Almost Done!\nI'm preparing your Audio Notes PDF... 📄")
+        await message.reply_document(pdf_path, caption="📄 Here are your Smart Audio Notes!\n\n🔍 A detailed breakdown of the audio is now available.")
+
+        await msg.edit("✅ PDF Sent Successfully!\nYour Smart Audio Notes are ready for download.")
+
+    except Exception as e:
+        await msg.edit(f"❌ An error occurred: {e}")
+    finally:
+        # Clean up
+        if os.path.exists(video_path):
+            os.remove(video_path)
+        if os.path.exists(audio_path):
+            os.remove(audio_path)
+        if os.path.exists(pdf_path):
+            os.remove(pdf_path)
+
+# 🔹 Bot Command: Video to Smart Frames Notes
+@bot.on_message(filters.command("frames_notes"))
+async def process_frames_notes(client, message):
+    user_id = str(message.from_user.id)
+
+    if not check_subscription(user_id):
+        await message.reply_text(
+            "🚫 Oops! Access Restricted.\n\n"
+            "🔑 You're not a premium user yet! To get exclusive access to Frames Notes, contact the admin at: @SanjayKagra86.\n\n"
+            "✨ Become a Premium Member Now for instant access!"
+        )
+        return
+
+    msg = await message.reply("📥 Please upload your video to extract key frames for Smart Frames Notes...")
+
+    try:
+        # Wait for the user to send a video
+        video_message = await bot.listen(message.chat.id, filters.video)
+        video_path = await video_message.download()
+
+        await msg.edit("✅ Video Uploaded Successfully!\nExtracting key frames... 📸 Please wait...")
+
+        # Process video
+        frames_folder = extract_frames(video_path)
+        if not frames_folder:
+            await msg.edit("❌ Failed to extract frames. Please try again.")
+            return
+
+        # Ask the user to provide a name for the PDF
+        await msg.edit("🔧 Choose a name for your PDF or type default for the default name:")
+        response = await bot.listen(message.chat.id)
+
+        pdf_name = response.text.strip()
+        if pdf_name.lower() == "default":
+            pdf_name = "frames_notes"  # Default name if the user doesn't specify one
+
+        pdf_path = f"{pdf_name}.pdf"
+        if not frames_to_pdf(frames_folder, pdf_path):
+            await msg.edit("❌ Failed to create PDF. Please try again.")
+            return
+
+        await msg.edit("✨ Almost Done!\nPreparing your Frames Notes PDF... 📄")
+        await message.reply_document(pdf_path, caption="📄 Here are your Smart Frames Notes!\n\n📸 Key moments from your video are now captured in a PDF!")
+
+        await msg.edit("✅ PDF Sent Successfully!\nYour Smart Frames Notes are now ready for download.")
+
+    except Exception as e:
+        await msg.edit(f"❌ An error occurred: {e}")
+    finally:
+        # Clean up
+        if os.path.exists(video_path):
+            os.remove(video_path)
+        if os.path.exists(frames_folder):
+            shutil.rmtree(frames_folder)
+        if os.path.exists(pdf_path):
+            os.remove(pdf_path)
+
+# 🔹 Bot Command: Video to Smart Combined Notes
+@bot.on_message(filters.command("combined_notes"))
+async def process_combined_notes(client, message):
+    user_id = str(message.from_user.id)
+
+    if not check_subscription(user_id):
+        await message.reply_text(
+            "🚫 Access Denied!\n\n"
+            "🔑 Sorry! You need a premium subscription to unlock this feature. Please contact the admin at: @SanjayKagra86 to upgrade.\n\n"
+            "✨ Get Premium for combined video notes in both audio and frame format!"
+        )
+        return
+
+    msg = await message.reply("📥 Upload your video for Smart Combined Notes (Audio + Frames). I’m working on making your notes awesome... 🎥🎧")
+
+    try:
+        # Wait for the user to send a video
+        video_message = await bot.listen(message.chat.id, filters.video)
+        video_path = await video_message.download()
+
+        await msg.edit("✅ Video Uploaded Successfully!\nExtracting audio and frames... Please wait...")
+
+        # Process video
+        audio_path = extract_audio(video_path)
+        if not audio_path:
+            await msg.edit("❌ Failed to extract audio. Please try again.")
+            return
+
+        text = audio_to_text(audio_path)
+        if not text:
+            await msg.edit("❌ Failed to convert audio to text. Please try again.")
+            return
+
+        frames_folder = extract_frames(video_path)
+        if not frames_folder:
+            await msg.edit("❌ Failed to extract frames. Please try again.")
+            return
+
+        # Ask the user to provide a name for the PDF
+        await msg.edit("🔧 Choose a name
+
 #===========Start============
 
 
