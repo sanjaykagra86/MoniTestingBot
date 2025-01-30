@@ -1108,16 +1108,22 @@ async def process_frames_notes(client, message):
 @bot.on_message(filters.command('combined_notes'))
 async def combined_notes_handler(client, message):
     try:
-        # Initial message while video is processing
-        msg = await message.reply_text("📹 Processing your video...")
+        # Initial message asking for video
+        msg = await message.reply_text(
+            "📹 To generate combined notes, please send a video file for processing."
+        )
 
         # Ensure the user sends a video
         if not message.video:
-            await msg.edit("❌ Please send a video file to proceed.")
+            await msg.edit("❌ You haven't sent a video. Please send a video file to proceed.")
             return
         
         video = message.video
         video_path = f"temp_video/{video.file_id}.mp4"
+        
+        # Editable message: Video uploaded successfully
+        await msg.edit("✅ Video uploaded successfully! Now, processing...")
+
         await bot.download_media(video, video_path)
 
         # Step 1: Extract audio and convert it to text (Speech to Text)
@@ -1160,6 +1166,7 @@ async def combined_notes_handler(client, message):
             shutil.rmtree(frames_folder)
         if os.path.exists(pdf_path):
             os.remove(pdf_path)
+
 
 
 #===========Start============
