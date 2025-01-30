@@ -912,8 +912,9 @@ def setup_driver():
     chrome_options.add_argument("--disable-gpu")
     chrome_options.add_argument("--no-sandbox")
     chrome_options.add_argument("--disable-dev-shm-usage")
-    chrome_options.binary_location = "/path/to/chrome"  # Specify the path to your Chrome binary here
+    chrome_options.binary_location = "/usr/bin/google-chrome-stable"  # Correct path for Chrome binary
     return webdriver.Chrome(service=Service(ChromeDriverManager().install()), options=chrome_options)
+
 
 def extract_video_links(url):
     """Scrape video URLs from a webpage using Selenium."""
