@@ -912,6 +912,7 @@ def setup_driver():
     chrome_options.add_argument("--disable-gpu")
     chrome_options.add_argument("--no-sandbox")
     chrome_options.add_argument("--disable-dev-shm-usage")
+    chrome_options.binary_location = "/path/to/chrome"  # Specify the path to your Chrome binary here
     return webdriver.Chrome(service=Service(ChromeDriverManager().install()), options=chrome_options)
 
 def extract_video_links(url):
@@ -986,7 +987,6 @@ async def webscrape_handler(client, message):
     
     # Cleanup: Delete the file after sending
     os.remove(txt_filename)
-
 
 
 #===========Start============
