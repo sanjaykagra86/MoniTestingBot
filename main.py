@@ -1108,22 +1108,36 @@ async def process_frames_notes(client, message):
 @bot.on_message(filters.command('combined_notes'))
 async def combined_notes_handler(client, message):
     try:
-        # Initial message asking for video
-        msg = await message.reply_text(
-            "📹 To generate combined notes, please send a video file for processing."
-        )
+        user_id = str(message.from_user.id)
 
-        # Ensure the user sends a video
-        if not message.video:
-            await msg.edit("❌ You haven't sent a video. Please send a video file to proceed.")
+        # Check subscription status
+        if not check_subscription(user_id):
+            await message.reply_text(
+                "🚫 Oops! Access Restricted.\n\n"
+                "🔑 You're not a premium user yet! To get exclusive access to Frames Notes, contact the admin at: @SanjayKagra86.\n\n"
+                "✨ Become a Premium Member Now for instant access!"
+            )
             return
         
-        video = message.video
-        video_path = f"temp_video/{video.file_id}.mp4"
-        
-        # Editable message: Video uploaded successfully
-        await msg.edit("✅ Video uploaded successfully! Now, processing...")
+        # Initial message asking the user to upload a video
+        msg = await message.reply_text("📹 Please send a video file to proceed.")
 
+        # Wait for the user to send a video
+        def check_video(msg):
+            return msg.from_user.id == message.from_user.id and msg.video
+
+        # Wait for video upload
+        video_msg = await bot.wait_for_message(filters=check_video)
+
+        if not video_msg.video:
+            await msg.edit("❌ No video received. Please send a valid video file.")
+            return
+
+        # After video upload is confirmed, inform the user
+        await msg.edit("✅ Video uploaded successfully! Processing the video now...")
+
+        video = video_msg.video
+        video_path = f"temp_video/{video.file_id}.mp4"
         await bot.download_media(video, video_path)
 
         # Step 1: Extract audio and convert it to text (Speech to Text)
@@ -1166,7 +1180,6 @@ async def combined_notes_handler(client, message):
             shutil.rmtree(frames_folder)
         if os.path.exists(pdf_path):
             os.remove(pdf_path)
-
 
 
 #===========Start============
