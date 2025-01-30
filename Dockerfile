@@ -19,16 +19,19 @@ RUN apt-get update -y && apt-get upgrade -y \
     libappindicator3-1 \
     libindicator7 \
     libnspr4 \
-    libnss3-tools \
     libx11-xcb1 \
     libasound2 \
     libatk1.0-0 \
     libatk-bridge2.0-0 \
     libcups2 \
     libdbus-1-3 \
-    libgdk-pixbuf2.0-0 \
-    libnspr4 \
-    libx11-xcb1 \
+    libgtk-3-0 \
+    libgbm-dev \
+    libxcomposite1 \
+    libxrandr2 \
+    libxkbcommon0 \
+    libpango-1.0-0 \
+    libcairo2 \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
@@ -49,7 +52,7 @@ RUN curl -sSL https://dl.google.com/linux/direct/google-chrome-stable_current_am
     rm google-chrome.deb
 
 # Set the path to Chrome binary for Selenium
-ENV PATH="/usr/bin/google-chrome-stable:${PATH}"
+ENV CHROME_BIN="/usr/bin/google-chrome-stable"
 
 # Install ChromeDriver using the webdriver manager
 RUN pip3 install --no-cache-dir webdriver-manager
