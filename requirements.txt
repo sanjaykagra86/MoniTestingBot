@@ -44,3 +44,4 @@ speechrecognition
 opencv-python
 reportlab
 ffmpeg-python
+fpdf
