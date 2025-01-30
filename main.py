@@ -1621,6 +1621,14 @@ async def moni_handler(client: Client, m: Message):
             if "streamtape.to" in url:
                 cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
 
+            elif "cdnamz.me" in url:
+                # Replace these with your actual values
+                user_agent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
+                referer = "https://example.com/video-page"
+                cookies = "session_id=abc123xyz"
+
+                cmd = f'yt-dlp -o "{name}.mp4" --add-header "User-Agent: {user_agent}" --add-header "Referer: {referer}" --add-header "Cookie: {cookies}" "{url}"'
+
             elif "gofile.io" in url:
                 cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
   
