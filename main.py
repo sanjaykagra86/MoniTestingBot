@@ -873,7 +873,6 @@ async def tcut_handler(client: Client, m: Message):
 
 #==========Notes===========
 
-import os
 import shutil
 import ffmpeg
 import speech_recognition as sr
@@ -881,8 +880,6 @@ import cv2
 from fpdf import FPDF
 from pyrogram import Client, filters
 
-# 🔹 Bot Configuration
-bot = Client("bot", api_id="YOUR_API_ID", api_hash="YOUR_API_HASH", bot_token="YOUR_BOT_TOKEN")
 
 # 🔹 Subscription Data Reading
 def read_subscription_data():
@@ -1108,45 +1105,62 @@ async def process_frames_notes(client, message):
             os.remove(pdf_path)
 
 # 🔹 Bot Command: Video to Smart Combined Notes
-@bot.on_message(filters.command("combined_notes"))
-async def process_combined_notes(client, message):
-    user_id = str(message.from_user.id)
-
-    if not check_subscription(user_id):
-        await message.reply_text(
-            "🚫 Access Denied!\n\n"
-            "🔑 Sorry! You need a premium subscription to unlock this feature. Please contact the admin at: @SanjayKagra86 to upgrade.\n\n"
-            "✨ Get Premium for combined video notes in both audio and frame format!"
-        )
-        return
-
-    msg = await message.reply("📥 Upload your video for Smart Combined Notes (Audio + Frames). I’m working on making your notes awesome... 🎥🎧")
-
+@bot.on_message(filters.command('combined_notes'))
+async def combined_notes_handler(client, message):
     try:
-        # Wait for the user to send a video
-        video_message = await bot.listen(message.chat.id, filters.video)
-        video_path = await video_message.download()
+        # Initial message while video is processing
+        msg = await message.reply_text("📹 Processing your video...")
 
-        await msg.edit("✅ Video Uploaded Successfully!\nExtracting audio and frames... Please wait...")
+        # Ensure the user sends a video
+        if not message.video:
+            await msg.edit("❌ Please send a video file to proceed.")
+            return
+        
+        video = message.video
+        video_path = f"temp_video/{video.file_id}.mp4"
+        await bot.download_media(video, video_path)
 
-        # Process video
-        audio_path = extract_audio(video_path)
-        if not audio_path:
-            await msg.edit("❌ Failed to extract audio. Please try again.")
+        # Step 1: Extract audio and convert it to text (Speech to Text)
+        audio_path = f"temp_audio/{video.file_id}.mp3"
+        extract_audio(video_path, audio_path)
+
+        # Convert audio to text (Speech to Text)
+        audio_text = speech_to_text(audio_path)
+        
+        # Step 2: Extract frames from the video
+        frames_folder = f"temp_frames/{video.file_id}/"
+        os.makedirs(frames_folder, exist_ok=True)
+        extract_frames(video_path, frames_folder)
+
+        # Step 3: Combine audio text and frames into one PDF
+        await msg.edit("🖋 Generating your combined notes PDF...")
+
+        # Creating combined PDF from audio text and frames
+        pdf_path = f"combined_notes_{video.file_id}.pdf"
+        if not create_combined_pdf(audio_text, frames_folder, pdf_path):
+            await msg.edit("❌ Failed to create the Combined PDF. Please try again.")
             return
 
-        text = audio_to_text(audio_path)
-        if not text:
-            await msg.edit("❌ Failed to convert audio to text. Please try again.")
-            return
+        await msg.edit("✨ Almost Done! Preparing your Combined Notes PDF... 📄")
 
-        frames_folder = extract_frames(video_path)
-        if not frames_folder:
-            await msg.edit("❌ Failed to extract frames. Please try again.")
-            return
+        # Send the generated PDF to the user
+        await message.reply_document(pdf_path, caption="📄 Here are your Smart Combined Notes!\n\n🎥 Audio Notes and 📸 Frames combined into one PDF.")
 
-        # Ask the user to provide a name for the PDF
-        await msg.edit("🔧 Choose a name
+        await msg.edit("✅ PDF Sent Successfully!\nYour Smart Combined Notes are ready for download.")
+
+    except Exception as e:
+        await msg.edit(f"❌ An error occurred: {e}")
+    finally:
+        # Clean up
+        if os.path.exists(video_path):
+            os.remove(video_path)
+        if os.path.exists(audio_path):
+            os.remove(audio_path)
+        if os.path.exists(frames_folder):
+            shutil.rmtree(frames_folder)
+        if os.path.exists(pdf_path):
+            os.remove(pdf_path)
+
 
 #===========Start============
 
