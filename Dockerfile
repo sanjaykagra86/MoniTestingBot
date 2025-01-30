@@ -48,6 +48,9 @@ RUN curl -sSL https://dl.google.com/linux/direct/google-chrome-stable_current_am
     dpkg -i google-chrome.deb || apt --fix-broken install -y && \
     rm google-chrome.deb
 
+# Set the path to Chrome binary for Selenium
+ENV PATH="/usr/bin/google-chrome-stable:${PATH}"
+
 # Install ChromeDriver using the webdriver manager
 RUN pip3 install --no-cache-dir webdriver-manager
 
