@@ -225,8 +225,23 @@ async def add_channel(client, message: Message):
 #========Html-Link-To-Txt========
 
 
-@bot.on_message(filters.command("h2t_link"))
-async def html_link_to_text(bot, message: Message):
+async def fetch_html_page(url):
+    headers = {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/58.0.3029.110 Safari/537.36'
+    }
+    
+    try:
+        async with aiohttp.ClientSession() as session:
+            async with session.get(url, headers=headers) as response:
+                if response.status == 200:
+                    return await response.text()
+                else:
+                    return f"🚨 Failed to fetch the page! Status: {response.status}"
+    except Exception as e:
+        return f"🚨 Error: {str(e)}"
+
+@bot.on_message(filters.command('h2t_link'))
+async def h2t_link(client, message: Message):
     user_id = str(message.from_user.id)
     subscription_data = read_subscription_data()
 
@@ -238,114 +253,78 @@ async def html_link_to_text(bot, message: Message):
         )
         return
 
-    editable_msg = await message.reply_text(
-        "🌐 **Send me the HTML page link** from which you want to extract all video & PDF links.\n\n"
-        "For example: `https://web.magmail.eu.org/html/sample.html`"
+    # Ask for HTML page link
+    await message.reply_text(
+        "🌐 **Send me the HTML page link** from which you want to extract all video & PDF links."
     )
-
-    # Wait for user input (URL)
-    link_message = await bot.listen(message.chat.id, filters.text)
-    main_html_url = link_message.text.strip()
-
-    if not (main_html_url.startswith("http://") or main_html_url.startswith("https://")):
-        await editable_msg.edit("🚨 **Invalid URL!** Please send a valid link starting with `http://` or `https://`.")
-        return
-
-    await editable_msg.edit(
-        "📝 **Now, provide a file name (without extension)**\n\n"
-        "Example: **'video_links'**\n"
-        "If you send **'d'**, the output file will use the HTML page's name."
-    )
-
-    # Wait for file name input
-    name_message = await bot.listen(message.chat.id, filters.text)
-    file_name_input = name_message.text.strip()
-
-    await editable_msg.edit("🔄 Fetching main HTML content... Please wait.")
-
+    
     try:
-        # Fetch main HTML content
-        async with aiohttp.ClientSession() as session:
-            async with session.get(main_html_url) as response:
-                if response.status != 200:
-                    await editable_msg.edit(f"🚨 **Failed to fetch the page!** Status: {response.status}")
-                    return
-                main_html_content = await response.text()
+        # Wait for the user to provide the HTML page link
+        input_message: Message = await bot.listen(message.chat.id)
+        html_url = input_message.text.strip()
 
-        # Parse main page HTML content
-        soup = BeautifulSoup(main_html_content, "html.parser")
-
-        # Extract chapter/topic links from table
-        topics = []
-        topic_links = []
-        tables = soup.find_all("table")
-
-        for table in tables:
-            for row in table.find_all("tr"):
-                cols = row.find_all("td")
-                if len(cols) >= 2 and cols[1].find("a"):
-                    topic_name = cols[0].get_text(strip=True)
-                    topic_link = urljoin(main_html_url, cols[1].find("a")["href"])  # Handle relative URLs
-                    topics.append(topic_name)
-                    topic_links.append(topic_link)
-
-        if not topic_links:
-            await editable_msg.edit("⚠ **No valid topics found in the HTML page.**")
+        # Fetch HTML content from the provided URL
+        html_content = await fetch_html_page(html_url)
+        
+        if "Failed to fetch" in html_content:
+            await message.reply_text(html_content)
             return
 
-        await editable_msg.edit(f"🔄 **Found {len(topic_links)} topics! Fetching video & PDF links...**")
+        # Ask for file name
+        await message.reply_text(
+            "📝 **Now, provide a file name (without extension)**"
+        )
+        
+        # Wait for the user to provide a file name
+        file_name_input: Message = await bot.listen(message.chat.id)
+        custom_file_name = file_name_input.text.strip()
 
-        extracted_links = []
-        unique_links = set()
+        if not custom_file_name:
+            custom_file_name = "output"
 
-        # Process each topic page
-        async with aiohttp.ClientSession() as session:
-            for index, topic_link in enumerate(topic_links):
-                async with session.get(topic_link) as response:
-                    if response.status != 200:
-                        continue  # Skip if page not found
-                    topic_html_content = await response.text()
+        await file_name_input.delete(True)
 
-                topic_soup = BeautifulSoup(topic_html_content, "html.parser")
+        # Process the HTML content and extract data
+        soup = BeautifulSoup(html_content, 'html.parser')
+        tables = soup.find_all('table')
+        if not tables:
+            await message.reply_text(
+                "🚨 **Error**: No tables found in the HTML page. Please ensure the page contains valid data."
+            )
+            return
 
-                extracted_links.append(f"\n🔹 **{topics[index]}**")  # Add topic name as a heading
+        links = []
+        for table in tables:
+            rows = table.find_all('tr')
+            for row in rows:
+                cols = row.find_all('td')
+                if len(cols) >= 2:  # Ensure there's both a name and link
+                    name = cols[0].get_text().strip()
+                    link = cols[1].find('a')['href']
+                    links.append(f'{name}: {link}')
 
-                for a_tag in topic_soup.find_all("a", href=True):
-                    link = urljoin(topic_link, a_tag["href"])  # Handle relative URLs
-                    title = a_tag.get_text(strip=True) or "Untitled"
+        # Create and send the .txt file with the custom name
+        txt_file = os.path.join("output", f'{custom_file_name}.txt')
+        os.makedirs(os.path.dirname(txt_file), exist_ok=True)
+        with open(txt_file, 'w') as f:
+            f.write('\n'.join(links))
 
-                    if link not in unique_links:
-                        extracted_links.append(f"➖ {title}: {link}")
-                        unique_links.add(link)
-
-        # Determine file name based on user input
-        if file_name_input.lower() == "d":
-            file_name = os.path.splitext(os.path.basename(urlparse(main_html_url).path))[0] or "output"
-        else:
-            file_name = file_name_input
-
-        # Save extracted links to a text file
-        txt_file_path = f"{file_name}.txt"
-        with open(txt_file_path, "w", encoding="utf-8") as f:
-            f.write("\n".join(extracted_links))
-
-        await editable_msg.edit("📤 **Uploading extracted text file...**")
-
-        # Send the extracted text file
+        # Send the generated text file to the user
         await message.reply_document(
-            document=txt_file_path,
-            caption=f"🎉 **Here is your extracted text file:** `{file_name}.txt` 📥\n\n"
-                    "Download and use the extracted content!"
+            document=txt_file,
+            caption=f"🎉 **Here is your extracted text file**: `{custom_file_name}.txt` 📥"
         )
 
-        # Cleanup
-        os.remove(txt_file_path)
-
-        await editable_msg.delete()  # Delete processing message after completion
+        # Remove the temporary text file after sending
+        os.remove(txt_file)
 
     except Exception as e:
-        await editable_msg.edit(f"🚨 **Error**: {str(e)}")
-        
+        # Handle any errors during the process
+        await message.reply_text(
+            f"🚨 **An unexpected error occurred**: {str(e)}.\nPlease try again or contact support if the issue persists."
+        )
+
+
 
 #==========Text-To-Txt================
 
