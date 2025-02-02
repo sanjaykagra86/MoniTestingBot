@@ -326,6 +326,147 @@ async def h2t_link(client, message: Message):
 
 
 
+#===========Quiz============
+
+
+# Function to extract chapters and their associated topics/questions from the PDF
+def extract_chapters_and_topics(pdf_path):
+    chapters = []
+    topics = {}
+    
+    with fitz.open(pdf_path) as doc:
+        current_chapter = None
+        for page in doc:
+            text = page.get_text("text")
+            lines = text.split("\n")
+            
+            for line in lines:
+                # Logic to detect chapters (large bold text or specific pattern)
+                if line.isupper() and len(line.split()) > 1:  # Simple check for big chapter headings
+                    current_chapter = line.strip()
+                    chapters.append(current_chapter)
+                    topics[current_chapter] = []
+                # Assuming questions or topics appear after chapter headings
+                elif current_chapter and len(line.strip()) > 0:
+                    topics[current_chapter].append(line.strip())
+    
+    return chapters, topics
+
+# Function to create the quiz format based on selected topics/questions
+def create_quiz(chapter, topics, selected_range):
+    quiz = []
+    for i in range(selected_range[0], selected_range[1] + 1):
+        if i < len(topics[chapter]):
+            question = topics[chapter][i]
+            quiz.append(question)
+    return quiz
+
+# Bot command to start the quiz creation process
+@bot.on_message(filters.command('p2q'))
+async def p2q(client, message: Message):
+    user_id = str(message.from_user.id)
+    subscription_data = read_subscription_data()
+
+    # Check if user is a premium user
+    if not any(user[0] == user_id for user in subscription_data):
+        await message.reply_text(
+            "🚫 **You are not a premium user.**\n\n"
+            "🔑 Please contact my admin at: **@SanjayKagra86** for subscription details."
+        )
+        return
+
+    # Step 1: Ask user to upload PDF
+    await message.reply_text("📝 *Please upload the PDF file containing quiz questions and chapters.*\n\n(Ensure the PDF is properly structured with chapters and questions.)")
+
+    # Wait for the user to send a document
+    user_msg = await bot.listen(user_id, filters.document)
+
+    # Step 2: Download PDF
+    if not user_msg.document or not user_msg.document.file_name.endswith('.pdf'):
+        await message.reply_text("🚨 *Invalid file format.* Please send a valid PDF file.")
+        return
+
+    # Download the PDF and save it locally
+    pdf_path = await user_msg.document.download()
+
+    # Step 3: Extract chapters and topics
+    try:
+        chapters, topics = extract_chapters_and_topics(pdf_path)
+        
+        # Step 4: Display extracted chapters to user
+        chapter_list = "\n".join([f"{i+1}. {chapter}" for i, chapter in enumerate(chapters)])
+        await message.reply_text(f"📚 *Here are your chapters:* \n\n{chapter_list}\n\n*Please select a chapter by number (e.g., 1, 2, 3, ...).*")
+
+        # Wait for user to select a chapter
+        user_input = await bot.listen(user_id, filters.text)
+        try:
+            selected_chapter_index = int(user_input.text) - 1
+            
+            if selected_chapter_index < 0 or selected_chapter_index >= len(chapters):
+                raise ValueError("Invalid chapter selection.")
+
+            selected_chapter = chapters[selected_chapter_index]
+            selected_topics = topics[selected_chapter]
+
+            # Step 5: Display topics/questions under the selected chapter
+            topic_list = "\n".join([f"{i+1}. {topic}" for i, topic in enumerate(selected_topics)])
+            await message.reply_text(f"💡 *Here are the topics/questions for {selected_chapter}:*\n\n{topic_list}\n\n*Please select the range of questions (e.g., 1-10).* \n\nExample: `1-5`")
+
+            # Wait for user to select range of questions
+            user_input = await bot.listen(user_id, filters.text)
+            try:
+                start, end = map(int, user_input.text.split("-"))
+                if start < 1 or end > len(selected_topics) or start > end:
+                    raise ValueError("Invalid range.")
+            except ValueError:
+                await message.reply_text("🚨 *Invalid input.* Please enter the range in the format `start-end` (e.g., `1-5`).")
+                return
+
+            # Step 6: Ask user for time settings
+            await message.reply_text("⏰ *Please select the time limit for each question (in seconds):*")
+            user_input = await bot.listen(user_id, filters.text)
+            try:
+                time_per_question = int(user_input.text)
+            except ValueError:
+                await message.reply_text("🚨 *Invalid input.* Please enter a valid time in seconds.")
+                return
+
+            # Step 7: Ask where to send the quiz (chat ID, group, or channel)
+            await message.reply_text("📍 *Where would you like to start the quiz?*\n*Please enter the chat ID, group, or channel name.*")
+            user_input = await bot.listen(user_id, filters.text)
+            destination = user_input.text.strip()
+
+            # Step 8: Ask if quiz should start immediately
+            await message.reply_text("⏳ *Do you want to start the quiz immediately? (yes/no)*")
+            user_input = await bot.listen(user_id, filters.text)
+
+            start_quiz_immediately = user_input.text.lower() == 'yes'
+
+            # Step 9: Generate quiz and send it
+            quiz = create_quiz(selected_chapter, topics, (start-1, end-1))
+
+            if start_quiz_immediately:
+                await message.reply_text("🎉 *Quiz starting now!* Here are your questions:")
+
+                for question in quiz:
+                    await bot.send_message(destination, f"🔍 *Question:* {question}")
+                    # You can implement timing here if needed
+                    await asyncio.sleep(time_per_question)  # Wait before sending the next question
+
+            else:
+                await message.reply_text("🕒 *The quiz will start later. Stay tuned for further instructions!*")
+            
+            # Clean up the PDF after processing
+            os.remove(pdf_path)
+
+        except ValueError as e:
+            await message.reply_text(f"🚨 *Error:* {str(e)} Please try again with a valid chapter number.")
+            return
+
+    except Exception as e:
+        await message.reply_text(f"❗ *Error:* {str(e)}. Please try again later.")
+
+
 #==========Text-To-Txt================
 
 @bot.on_message(filters.command('t2t'))
