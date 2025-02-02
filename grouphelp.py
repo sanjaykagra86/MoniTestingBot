@@ -3,8 +3,15 @@ import re
 from pyrogram import Client, filters
 from pyrogram.types import Message, ChatPermissions
 
+# 🎯 Bot Credentials
+API_ID = "25773625"  # Your API ID here
+API_HASH = "137dc2742789fc81191a9bf7a25ff922"  # Your API Hash here
+BOT_TOKEN = "7735038238:AAHs67olH_Ui5Txa3CQlNisUQffyLVlZs1M"  # Your Bot Token here
+
+bot = Client("AdvancedGroupHelper", api_id=API_ID, api_hash=API_HASH, bot_token=BOT_TOKEN)
+
 # 🛡️ Admin ID (Only this user can run the /dltlinks command)
-ADMIN_ID = 5548106944
+ADMIN_ID = 5548106944  # Use your Admin ID here
 
 # 🛡️ Sudo Users (Super Admins)
 SUDO_USERS = [5548106944]
