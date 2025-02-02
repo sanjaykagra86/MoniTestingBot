@@ -381,14 +381,15 @@ async def p2q(client, message: Message):
     # Wait for the user to send a document
     user_msg = await bot.listen(user_id, filters.document)
 
-    # Step 2: Download PDF
+    # Download the PDF and save it locally
     if not user_msg.document or not user_msg.document.file_name.endswith('.pdf'):
         await message.reply_text("🚨 *Invalid file format.* Please send a valid PDF file.")
         return
 
-    # Download the PDF and save it locally
-    pdf_path = await user_msg.document.download()
+    # Download the PDF using the Client's download method
+    pdf_path = await bot.download_media(user_msg.document)
 
+    
     # Step 3: Extract chapters and topics
     try:
         chapters, topics = extract_chapters_and_topics(pdf_path)
