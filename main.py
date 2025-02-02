@@ -26,6 +26,7 @@ from subprocess import getstatusoutput
 from pytube import YouTube
 from aiohttp import web
 from core import *
+from urllib.parse import urljoin, urlparse
 from urllib.parse import urlparse, parse_qs
 from bs4 import BeautifulSoup
 
@@ -128,6 +129,8 @@ image_urls = [
     # Add more image URLs as needed
 ]
 
+#=========Html-To-Txt=================
+
 @bot.on_message(filters.command('h2t'))
 async def add_channel(client, message: Message):
     user_id = str(message.from_user.id)
@@ -217,6 +220,116 @@ async def add_channel(client, message: Message):
         await message.reply_text(
             f"🚨 **An unexpected error occurred**: {str(e)}.\nPlease try again or contact support if the issue persists."
         )
+
+
+#========Html-Link-To-Txt========
+
+
+@bot.on_message(filters.command("h2t_link"))
+async def html_link_to_text(bot, message: Message):
+    user_id = str(message.from_user.id)
+    subscription_data = read_subscription_data()
+
+    # Check if user is a premium user
+    if not any(user[0] == user_id for user in subscription_data):
+        await message.reply_text(
+            "🚫 **You are not a premium user.**\n\n"
+            "🔑 Please contact my admin at: **@SanjayKagra86** for subscription details."
+        )
+        return
+
+    await message.reply_text(
+        "🌐 **Send me the HTML page link** from which you want to extract all links.\n\n"
+        "For example: `https://example.com/resources.html`"
+    )
+
+    # Wait for user input (URL)
+    link_message = await bot.listen(message.chat.id, filters.text)
+    html_url = link_message.text.strip()
+
+    if not (html_url.startswith("http://") or html_url.startswith("https://")):
+        await message.reply_text("🚨 **Invalid URL!** Please send a valid link starting with `http://` or `https://`.")
+        return
+
+    await message.reply_text(
+        "📝 **Now, provide a file name (without extension)**\n\n"
+        "Example: **'video_links'**\n"
+        "If you send **'d'**, the output file will use the HTML page's name."
+    )
+
+    # Wait for file name input
+    name_message = await bot.listen(message.chat.id, filters.text)
+    file_name_input = name_message.text.strip()
+
+    await message.reply_text("🔄 Fetching HTML content... Please wait.")
+
+    try:
+        # Fetch HTML content from URL
+        async with aiohttp.ClientSession() as session:
+            async with session.get(html_url) as response:
+                if response.status != 200:
+                    await message.reply_text(f"🚨 **Failed to fetch the page!** Status: {response.status}")
+                    return
+                html_content = await response.text()
+
+        # Parse HTML content
+        soup = BeautifulSoup(html_content, "html.parser")
+
+        # Extract all links from tables and normal `<a>` tags
+        extracted_links = []
+        unique_links = set()
+
+        # Extract links from tables
+        tables = soup.find_all("table")
+        for table in tables:
+            for row in table.find_all("tr"):
+                cols = row.find_all("td")
+                if len(cols) >= 2 and cols[1].find("a"):
+                    name = cols[0].get_text(strip=True)
+                    link = urljoin(html_url, cols[1].find("a")["href"])  # Handle relative URLs
+                    if link not in unique_links:
+                        extracted_links.append(f"{name}: {link}")
+                        unique_links.add(link)
+
+        # Extract standalone `<a>` tag links
+        for a_tag in soup.find_all("a", href=True):
+            link = urljoin(html_url, a_tag["href"])  # Handle relative URLs
+            title = a_tag.get_text(strip=True) or "Untitled"
+            if link not in unique_links:
+                extracted_links.append(f"{title}: {link}")
+                unique_links.add(link)
+
+        if not extracted_links:
+            await message.reply_text("⚠ **No valid links found in the HTML page.**")
+            return
+
+        # Determine file name based on user input
+        if file_name_input.lower() == "d":
+            # Extract name from URL (example: 'resources' from 'https://example.com/resources.html')
+            file_name = os.path.splitext(os.path.basename(urlparse(html_url).path))[0] or "output"
+        else:
+            file_name = file_name_input
+
+        # Save extracted links to a text file
+        txt_file_path = f"{file_name}.txt"
+        with open(txt_file_path, "w", encoding="utf-8") as f:
+            f.write("\n".join(extracted_links))
+
+        # Send the extracted text file
+        await message.reply_document(
+            document=txt_file_path,
+            caption=f"🎉 **Here is your extracted text file:** `{file_name}.txt` 📥\n\n"
+                    "Download and use the extracted content!"
+        )
+
+        # Cleanup
+        os.remove(txt_file_path)
+
+    except Exception as e:
+        await message.reply_text(f"🚨 **Error**: {str(e)}")
+        
+
+#==========Text-To-Txt================
 
 @bot.on_message(filters.command('t2t'))
 async def text_to_txt(client, message: Message):
