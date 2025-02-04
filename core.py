@@ -49,6 +49,87 @@ async def aio(url,name):
     return k
 
 
+#========Enc.Zip=======
+
+import os
+import zipfile
+import requests
+import yt_dlp
+from aiohttp import ClientSession
+import re
+
+
+def download_zip(url, download_path):
+    """
+    Downloads a zip file from a given URL.
+    """
+    response = requests.get(url)
+    with open(download_path, 'wb') as zip_file:
+        zip_file.write(response.content)
+    print(f"Zip file downloaded: {download_path}")
+
+
+def extract_zip(zip_path, extract_to):
+    """
+    Extracts contents of a zip file to the specified directory.
+    """
+    with zipfile.ZipFile(zip_path, 'r') as zip_ref:
+        zip_ref.extractall(extract_to)
+    print(f"Zip file extracted to: {extract_to}")
+
+
+def download_encrypted_video_with_key(url, headers=None, cookies=None):
+    """
+    Downloads encrypted video using yt-dlp, including the decryption key from the URL.
+    """
+    match = re.search(r'([a-zA-Z0-9]+)\*(\d+)', url)
+    if match:
+        video_format = match.group(1)
+        decryption_key = match.group(2)
+        print(f"Video format: {video_format}, Decryption key: {decryption_key}")
+
+        decrypted_url = url.replace(f"*{decryption_key}", f"_{decryption_key}")
+
+        ydl_opts = {
+            'format': 'best',
+            'noplaylist': True,
+            'quiet': False,
+            'outtmpl': f'downloaded_video.{video_format}',
+            'cookiefile': cookies if cookies else None,
+            'headers': headers if headers else None,
+        }
+
+        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            ydl.download([decrypted_url])
+    else:
+        print("No encryption key found in the URL.")
+
+
+async def download_video_with_url(url, headers=None, cookies=None):
+    """
+    Downloads video from a given URL, handling encrypted content if necessary.
+    """
+    if '*' in url:
+        download_encrypted_video_with_key(url, headers, cookies)
+    else:
+        ydl_opts = {
+            'format': 'best',
+            'noplaylist': True,
+            'quiet': False,
+            'outtmpl': 'downloaded_video.mp4',
+            'cookiefile': cookies if cookies else None,
+            'headers': headers if headers else None,
+        }
+
+        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            ydl.download([url])
+        print(f"Video downloaded from {url}.")
+        
+
+#=========Closed=====
+
+
+
 async def download(url,name):
     ka = f'{name}.pdf'
     async with aiohttp.ClientSession() as session:
