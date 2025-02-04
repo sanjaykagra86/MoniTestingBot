@@ -31,7 +31,7 @@ from core import *
 from urllib.parse import urljoin, urlparse
 from urllib.parse import urlparse, parse_qs
 from bs4 import BeautifulSoup
-from helper import download_video_with_url, download_zip, extract_zip
+from core import download_video_with_url, download_zip, extract_zip
 
 from pyrogram import Client, filters
 from pyrogram.types import Message
