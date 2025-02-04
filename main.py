@@ -1432,146 +1432,88 @@ async def process_combined_notes(client, message):
             shutil.rmtree(frames_folder)
 
 
-#=========Spl===========
+#=========Spl==========
+
+from pyrogram.errors import UserNotParticipant
 
 
-# Admin ID
-ADMIN_ID = 5548106944
-
-# Regex patterns for filtering links and copyrighted content
-LINK_PATTERNS = {
-    "all": r"(https?://\S+|www\.\S+)",
-    "video": r"(https?://\S+\.mp4|https?://\S+\.m3u8|https?://\S+\.mpd|youtube\.com|youtu\.be|classplus\.app)",
-    "pdf": r"(https?://\S+\.pdf)",
-    "website": r"(https?://\S+)"
-}
-
-COPYRIGHT_PATTERNS = {
-    "links": r"(youtube\.com|youtu\.be|classplus\.app|visionias|brightcove|https?://\S+)",
-    "video": r".*\.(mp4|m3u8|mpd)$",
-    "pdf": r".*\.pdf$",
-    "other_files": r".*\.(zip|docx?|pptx?|xlsx?|rar)$"
-}
-
-admin_choice = {}  # Store admin selections
-
-# 📌 /dltlinks Command - Remove Specific Links from All Groups
-@bot.on_message(filters.command("dltlinks"))
-async def delete_links_command(client: Client, message: Message):
-    if message.from_user.id != ADMIN_ID:
-        return
-
-    keyboard = InlineKeyboardMarkup([
-        [InlineKeyboardButton("🗑 All Links", callback_data="delete_all")],
-        [InlineKeyboardButton("📹 Video Links", callback_data="delete_video")],
-        [InlineKeyboardButton("📄 PDF Links", callback_data="delete_pdf")],
-        [InlineKeyboardButton("🌐 Website Links", callback_data="delete_website")]
-    ])
-    
-    await message.reply_text("🔍 **Choose the type of links to remove:**", reply_markup=keyboard)
-
-@bot.on_callback_query()
-async def handle_callback(client, callback_query):
-    if callback_query.from_user.id != ADMIN_ID:
-        return  
-
-    choice = callback_query.data.replace("delete_", "")  
-    admin_choice[ADMIN_ID] = choice
-    await callback_query.answer(f"🔄 Removing {choice} links...")
-
-    await delete_links_from_groups(client, callback_query.message)
-
-async def delete_links_from_groups(client, message):
-    selected_type = admin_choice.get(ADMIN_ID, "all")
-    pattern = LINK_PATTERNS[selected_type]
-    total_deleted = 0
-
-    async for dialog in client.get_dialogs():
-        if dialog.chat.type in ["supergroup", "channel"]:
-            chat = dialog.chat
-            
-            try:
-                bot_member = await client.get_chat_member(chat.id, "me")
-                if bot_member.status not in ["administrator", "creator"]:
-                    continue  
-
-                deleted_count = await clean_chat_links(client, chat.id, pattern)
-                total_deleted += deleted_count
-
-                if deleted_count > 0:
-                    await message.reply_text(f"✅ **Deleted {deleted_count} messages** in **{chat.title}**")
-
-            except Exception as e:
-                print(f"❌ Error in {chat.title}: {e}")
-
-    await message.reply_text(f"🎯 **Cleanup Completed!**\nTotal Deleted: **{total_deleted} messages**.")
-
-async def clean_chat_links(client, chat_id, pattern):
-    deleted_count = 0
-
-    async for msg in client.get_chat_history(chat_id, limit=100):
-        try:
-            if msg.text and re.search(pattern, msg.text):
-                await msg.delete()
-                deleted_count += 1
-                await asyncio.sleep(0.5)  
-
-        except Exception as e:
-            print(f"❌ Error deleting in {chat_id}: {e}")
-
-    return deleted_count
-
-# 🚀 /strike Command - Remove Copyrighted Content from a Single Group
-@bot.on_message(filters.command("strike"))
-async def strike_channel_or_group(client: Client, message: Message):
-    if message.from_user.id != ADMIN_ID:
-        return  
-
-    if len(message.command) < 2:
-        await message.reply_text("❌ **Usage:** `/strike <group_id>`\nExample: `/strike -1001234567890`")
-        return
-
-    target_chat_id = message.command[1]
-
+async def is_admin(user_id, chat_id):
+    # Check if the user is an admin in the group
     try:
-        bot_member = await client.get_chat_member(int(target_chat_id), "me")
-        if bot_member.status not in ["administrator", "creator"]:
-            await message.reply_text("❌ **Bot is not an admin in this group/channel.**")
-            return
+        chat_member = await bot.get_chat_member(chat_id, user_id)
+        return chat_member.status in ['administrator', 'creator']
+    except UserNotParticipant:
+        return False
+
+@bot.on_message(filters.text)
+async def handle_link(client, message: Message):
+    # Check if the message contains a link
+    if "http" in message.text:
+        user_id = message.from_user.id
+        name = message.from_user.first_name
+        username = message.from_user.username if message.from_user.username else "None"
+        chat_id = message.chat.id
         
-        deleted_count = await delete_copyrighted_content(client, target_chat_id)
-        await message.reply_text(f"✅ **Strike Completed!**\nDeleted **{deleted_count}** copyrighted messages in **{target_chat_id}**")
-    
-    except Exception as e:
-        await message.reply_text(f"❌ Error: {str(e)}")
-
-async def delete_copyrighted_content(client, chat_id):
-    deleted_count = 0
-
-    async for msg in client.get_chat_history(chat_id, limit=500):  
+        # Get user's profile photo
         try:
-            if msg.text and any(re.search(pattern, msg.text) for pattern in COPYRIGHT_PATTERNS.values()):
-                await msg.delete()
-                deleted_count += 1
-
-            elif msg.document and re.search(COPYRIGHT_PATTERNS["pdf"], msg.document.file_name):
-                await msg.delete()
-                deleted_count += 1
-
-            elif msg.video and re.search(COPYRIGHT_PATTERNS["video"], msg.video.file_name):
-                await msg.delete()
-                deleted_count += 1
-
-            elif msg.document and re.search(COPYRIGHT_PATTERNS["other_files"], msg.document.file_name):
-                await msg.delete()
-                deleted_count += 1
-
-            await asyncio.sleep(0.3)  
-
+            user_photo = await bot.get_user_profile_photos(user_id)
+            if user_photo.total_count > 0:
+                profile_photo = user_photo.photos[0][0].file_id  # Get the first profile photo
+            else:
+                profile_photo = None
         except Exception as e:
-            print(f"❌ Error deleting message in {chat_id}: {e}")
+            profile_photo = None
+            print(f"Error getting profile photo: {e}")
 
-    return deleted_count
+        # Sending a message with user details and a polite warning
+        message_text = f"""
+**User Information:**
+- **User ID:** {user_id}
+- **Name:** {name}
+- **Username:** {username}
+
+🔗 You have sent a link in this group/channel.
+
+🚨 Please **remove the link** within **10 minutes**. Otherwise, I will delete it and proceed with a block after **30 minutes**.
+
+Thank you for your cooperation!
+"""
+
+        # Send profile photo with message if available
+        if profile_photo:
+            await message.reply_photo(profile_photo, caption=message_text, parse_mode="markdown")
+        else:
+            await message.reply(message_text, parse_mode="markdown")
+
+        # Set a timer to check if the message is deleted
+        await asyncio.sleep(600)  # 10 minutes
+
+        # If message still exists, remind the user
+        if message.text:
+            await message.reply(f"""
+⏳ **Reminder:** You still have **20 minutes** to remove the link, or I will delete it and block you.
+
+⚠️ Please take action promptly.
+""", parse_mode="markdown")
+
+        # Set another timer for 30 minutes to take action
+        await asyncio.sleep(1800)  # 30 minutes
+
+        # If still the link exists, delete the message and block the user (even if admin)
+        if message.text:
+            await message.delete()
+            try:
+                await message.from_user.block()
+                await message.reply(f"""
+⚠️ **Action Taken:** Your link was not removed in time. Your message has been deleted, and you have been **blocked**.
+
+❗ This is a reminder to follow the group/channel rules.
+""", parse_mode="markdown")
+            except Exception as e:
+                await message.reply(f"❗ Failed to block the user: {e}")
+
+        else:
+            await message.reply("✅ **Success:** Link removed in time. No further action needed.")
 
 
 
