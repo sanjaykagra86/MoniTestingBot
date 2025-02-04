@@ -95,7 +95,7 @@ import random
 keyboard = InlineKeyboardMarkup(
     [
         [
-            InlineKeyboardButton(text="📞 Contact", url="https://t.me/sanjaykagra86"),
+            InlineKeyboardButton(text="📞 Contact", url="https://t.me/ABrokenGuybot"),
             InlineKeyboardButton(text="🛠️ Help", url="https://t.me/All_Courses_Online"),
         ],
         [
@@ -108,7 +108,7 @@ keyboard = InlineKeyboardMarkup(
 Busy = InlineKeyboardMarkup(
     [
         [
-            InlineKeyboardButton(text="📞 Contact", url="https://t.me/sanjaykagra86"),
+            InlineKeyboardButton(text="📞 Contact", url="https://t.me/ABrokenGuybot"),
             InlineKeyboardButton(text="🛠️ Help", url="https://t.me/All_Courses_Online"),
         ],
         [
