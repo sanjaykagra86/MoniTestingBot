@@ -1434,7 +1434,10 @@ async def process_combined_notes(client, message):
 
 #=========Spl==========
 
+from pyrogram import Client, filters
+from pyrogram.types import Message
 from pyrogram.errors import UserNotParticipant
+import asyncio
 
 
 async def is_admin(user_id, chat_id):
@@ -1449,24 +1452,26 @@ async def is_admin(user_id, chat_id):
 async def handle_link(client, message: Message):
     # Check if the message contains a link
     if "http" in message.text:
-        user_id = message.from_user.id
-        name = message.from_user.first_name
-        username = message.from_user.username if message.from_user.username else "None"
-        chat_id = message.chat.id
-        
-        # Get user's profile photo
-        try:
-            user_photo = await bot.get_user_profile_photos(user_id)
-            if user_photo.total_count > 0:
-                profile_photo = user_photo.photos[0][0].file_id  # Get the first profile photo
-            else:
+        # Check if message.from_user is available
+        if message.from_user:
+            user_id = message.from_user.id
+            name = message.from_user.first_name
+            username = message.from_user.username if message.from_user.username else "None"
+            chat_id = message.chat.id
+            
+            # Get user's profile photo
+            try:
+                user_photo = await bot.get_user_profile_photos(user_id)
+                if user_photo.total_count > 0:
+                    profile_photo = user_photo.photos[0][0].file_id  # Get the first profile photo
+                else:
+                    profile_photo = None
+            except Exception as e:
                 profile_photo = None
-        except Exception as e:
-            profile_photo = None
-            print(f"Error getting profile photo: {e}")
+                print(f"Error getting profile photo: {e}")
 
-        # Sending a message with user details and a polite warning
-        message_text = f"""
+            # Sending a message with user details and a polite warning
+            message_text = f"""
 **User Information:**
 - **User ID:** {user_id}
 - **Name:** {name}
@@ -1479,42 +1484,41 @@ async def handle_link(client, message: Message):
 Thank you for your cooperation!
 """
 
-        # Send profile photo with message if available
-        if profile_photo:
-            await message.reply_photo(profile_photo, caption=message_text, parse_mode="markdown")
-        else:
-            await message.reply(message_text, parse_mode="markdown")
+            # Send profile photo with message if available
+            if profile_photo:
+                await message.reply_photo(profile_photo, caption=message_text, parse_mode="MarkdownV2")
+            else:
+                await message.reply(message_text, parse_mode="MarkdownV2")
 
-        # Set a timer to check if the message is deleted
-        await asyncio.sleep(600)  # 10 minutes
+            # Set a timer to check if the message is deleted
+            await asyncio.sleep(600)  # 10 minutes
 
-        # If message still exists, remind the user
-        if message.text:
-            await message.reply(f"""
+            # If message still exists, remind the user
+            if message.text:
+                await message.reply(f"""
 ⏳ **Reminder:** You still have **20 minutes** to remove the link, or I will delete it and block you.
 
 ⚠️ Please take action promptly.
-""", parse_mode="markdown")
+""", parse_mode="MarkdownV2")
 
-        # Set another timer for 30 minutes to take action
-        await asyncio.sleep(1800)  # 30 minutes
+            # Set another timer for 30 minutes to take action
+            await asyncio.sleep(1800)  # 30 minutes
 
-        # If still the link exists, delete the message and block the user (even if admin)
-        if message.text:
-            await message.delete()
-            try:
-                await message.from_user.block()
-                await message.reply(f"""
+            # If still the link exists, delete the message and block the user (even if admin)
+            if message.text:
+                await message.delete()
+                try:
+                    await message.from_user.block()
+                    await message.reply(f"""
 ⚠️ **Action Taken:** Your link was not removed in time. Your message has been deleted, and you have been **blocked**.
 
 ❗ This is a reminder to follow the group/channel rules.
-""", parse_mode="markdown")
-            except Exception as e:
-                await message.reply(f"❗ Failed to block the user: {e}")
+""", parse_mode="MarkdownV2")
+                except Exception as e:
+                    await message.reply(f"❗ Failed to block the user: {e}")
 
-        else:
-            await message.reply("✅ **Success:** Link removed in time. No further action needed.")
-
+            else:
+                await message.reply("✅ **Success:** Link removed in time. No further action needed.")
 
 
 #===========Start============
