@@ -221,6 +221,12 @@ async def add_channel(client, message: Message):
 #========J2T===========
 
 
+# Sanitize the file name to handle special characters
+def sanitize_file_name(file_name):
+    # Replace spaces with underscores and remove any non-alphanumeric characters
+    sanitized_name = re.sub(r'[^A-Za-z0-9_]', '_', file_name)
+    return sanitized_name
+
 # Listen for the /j2t command
 @bot.on_message(filters.command('j2t'))
 async def json_to_txt(client, message: Message):
@@ -235,19 +241,26 @@ async def json_to_txt(client, message: Message):
             "⚡ Please contact the admin at: **@SanjayKagra86** to get premium access."
         )
 
-    # Check if the message has a document
+    # Check if the message has a document (JSON file)
     if not message.reply_to_message or not message.reply_to_message.document:
         return await message.reply("📂 **Please reply to a valid JSON file.**")
 
-    # Get the file ID and download the file
+    # Debugging: Print file details for debugging purposes
     file_id = message.reply_to_message.document.file_id
+    file_name = message.reply_to_message.document.file_name
+    file_size = message.reply_to_message.document.file_size
+
+    # Log the received file information
+    print(f"Received file: {file_name}, Size: {file_size} bytes")
+
     try:
-        file = await bot.download_media(file_id, file_name="temp.json")
+        # Download the file as 'temp.json'
+        file_path = await bot.download_media(file_id, file_name="temp.json")
     except Exception as e:
         return await message.reply(f"⚠️ **Error downloading the file:** `{e}`")
 
     # Check if the file was downloaded successfully
-    if not os.path.exists(file):
+    if not os.path.exists(file_path):
         return await message.reply("⚠️ **Failed to download the JSON file.** Please try again.")
 
     # Send an initial message indicating the process has started
@@ -256,7 +269,7 @@ async def json_to_txt(client, message: Message):
 
     try:
         # Read and process the JSON file
-        with open(file, "r", encoding="utf-8") as json_file:
+        with open(file_path, "r", encoding="utf-8") as json_file:
             try:
                 data = json.load(json_file)  # Load JSON data
             except json.JSONDecodeError:
@@ -265,11 +278,11 @@ async def json_to_txt(client, message: Message):
         # Update the message to show that we are now writing to the TXT file
         await process_msg.edit("📝 **Writing data to the TXT file...** Please wait while I convert it.")
 
-        # Get the original file name without the extension and add ".txt"
-        txt_filename = file.replace(".json", ".txt")
-        
+        # Sanitize the file name before creating the TXT file
+        sanitized_file_name = sanitize_file_name(file_name.replace(".json", ".txt"))
+
         try:
-            with open(txt_filename, "w", encoding="utf-8") as txt_file:
+            with open(sanitized_file_name, "w", encoding="utf-8") as txt_file:
                 json.dump(data, txt_file, indent=4, ensure_ascii=False)  # Convert JSON to formatted TXT
         except Exception as e:
             return await message.reply(f"⚠️ **Error while writing the file:** `{e}`")
@@ -279,7 +292,7 @@ async def json_to_txt(client, message: Message):
                                "🚀 **Sending the TXT file to you...**")
 
         # Send the converted TXT file to the user
-        await message.reply_document(txt_filename, caption="📄 **Here is your converted TXT file.**")
+        await message.reply_document(sanitized_file_name, caption="📄 **Here is your converted TXT file.**")
 
         # Final confirmation message
         await process_msg.edit("✅ **Sent successfully!**\n\n"
@@ -289,10 +302,9 @@ async def json_to_txt(client, message: Message):
         await message.reply(f"⚠️ **Error:** `{e}`")
 
     finally:
-        os.remove(file)  # Delete the downloaded JSON file
-        if os.path.exists(txt_filename):
-            os.remove(txt_filename)  # Delete the created TXT file
-
+        os.remove(file_path)  # Delete the downloaded JSON file
+        if os.path.exists(sanitized_file_name):
+            os.remove(sanitized_file_name)  # Delete the created TXT file
 
 
 #============txt===========
