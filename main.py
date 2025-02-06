@@ -229,30 +229,42 @@ async def json_to_txt(bot, message):
     # Check if user is a premium user
     if not any(user[0] == user_id for user in subscription_data):
         return await message.reply_text(
-            "🚫 **You are not a premium user.**\n\n"
-            "🔑 Please contact my admin at: **@SanjayKagra86** for subscription details."
+            "🚫 **Access Denied!**\n\n"
+            "🔑 **You are not a premium user.**\n\n"
+            "⚡ Please contact the admin at: **@SanjayKagra86** to get premium access."
         )
 
     if not message.reply_to_message or not message.reply_to_message.document:
-        return await message.reply("📂 **Please reply to a JSON file.**")
+        return await message.reply("📂 **Please reply to a valid JSON file.**")
 
-    file = await bot.download_media(message.reply_to_message.document)
-    
+    # First, download the JSON file
+    try:
+        file = await bot.download_media(message.reply_to_message.document)
+    except Exception as e:
+        return await message.reply(f"⚠️ **Error downloading the file:** `{e}`")
+
     # Send an initial message indicating the process has started
     process_msg = await message.reply("🔄 **JSON file received successfully!**\n\n"
-                                      "📜 **Reading the JSON file...**")
+                                      "📜 **Reading the JSON file...** Please wait.")
 
     try:
         # Read and process the JSON file
         with open(file, "r", encoding="utf-8") as json_file:
-            data = json.load(json_file)  # Load JSON data
+            try:
+                data = json.load(json_file)  # Load JSON data
+            except json.JSONDecodeError:
+                return await message.reply("⚠️ **Invalid JSON file format!**\nPlease upload a valid JSON file.")
 
         # Update the message to show that we are now writing to the TXT file
-        await process_msg.edit("📝 **Writing data to the TXT file...**")
+        await process_msg.edit("📝 **Writing data to the TXT file...** Please wait while I convert it.")
 
         txt_filename = file.replace(".json", ".txt")
-        with open(txt_filename, "w", encoding="utf-8") as txt_file:
-            json.dump(data, txt_file, indent=4, ensure_ascii=False)  # Convert JSON to formatted TXT
+        
+        try:
+            with open(txt_filename, "w", encoding="utf-8") as txt_file:
+                json.dump(data, txt_file, indent=4, ensure_ascii=False)  # Convert JSON to formatted TXT
+        except Exception as e:
+            return await message.reply(f"⚠️ **Error while writing the file:** `{e}`")
 
         # Update message again to show that writing is complete
         await process_msg.edit("✔️ **Data written successfully!**\n\n"
@@ -263,18 +275,15 @@ async def json_to_txt(bot, message):
 
         # Final confirmation message
         await process_msg.edit("✅ **Sent successfully!**\n\n"
-                               "Enjoy your converted file! 🎉")
+                               "🎉 Enjoy your converted file! 📚")
 
-    except json.JSONDecodeError:
-        await message.reply("⚠ **Invalid JSON file! Please provide a valid JSON file.**")
     except Exception as e:
-        await message.reply(f"⚠ **Error:** `{e}`")
+        await message.reply(f"⚠️ **Error:** `{e}`")
 
     finally:
-        os.remove(file)
+        os.remove(file)  # Delete the downloaded JSON file
         if os.path.exists(txt_filename):
-            os.remove(txt_filename)
-
+            os.remove(txt_filename)  # Delete the created TXT file
 
 
 #============txt===========
