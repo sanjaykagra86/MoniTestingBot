@@ -237,18 +237,44 @@ async def json_to_txt(bot, message):
         return await message.reply("📂 **Please reply to a JSON file.**")
 
     file = await bot.download_media(message.reply_to_message.document)
+    
+    # Send an initial message indicating the process has started
+    process_msg = await message.reply("🔄 **JSON file received successfully!**\n\n"
+                                      "📜 **Reading the JSON file...**")
 
     try:
-        txt_filename = file.replace(".json", ".txt")
-        os.rename(file, txt_filename)  # Rename JSON to TXT without modifying content
+        # Read and process the JSON file
+        with open(file, "r", encoding="utf-8") as json_file:
+            data = json.load(json_file)  # Load JSON data
 
+        # Update the message to show that we are now writing to the TXT file
+        await process_msg.edit("📝 **Writing data to the TXT file...**")
+
+        txt_filename = file.replace(".json", ".txt")
+        with open(txt_filename, "w", encoding="utf-8") as txt_file:
+            json.dump(data, txt_file, indent=4, ensure_ascii=False)  # Convert JSON to formatted TXT
+
+        # Update message again to show that writing is complete
+        await process_msg.edit("✔️ **Data written successfully!**\n\n"
+                               "🚀 **Sending the TXT file to you...**")
+
+        # Send the converted TXT file to the user
         await message.reply_document(txt_filename, caption="📄 **Here is your converted TXT file.**")
 
+        # Final confirmation message
+        await process_msg.edit("✅ **Sent successfully!**\n\n"
+                               "Enjoy your converted file! 🎉")
+
+    except json.JSONDecodeError:
+        await message.reply("⚠ **Invalid JSON file! Please provide a valid JSON file.**")
     except Exception as e:
-        await message.reply(f"⚠️ **Error:** `{e}`")
+        await message.reply(f"⚠ **Error:** `{e}`")
 
     finally:
-        os.remove(txt_filename)
+        os.remove(file)
+        if os.path.exists(txt_filename):
+            os.remove(txt_filename)
+
 
 
 #============txt===========
