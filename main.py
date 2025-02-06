@@ -218,6 +218,41 @@ async def add_channel(client, message: Message):
             f"🚨 **An unexpected error occurred**: {str(e)}.\nPlease try again or contact support if the issue persists."
         )
 
+#========J2T===========
+
+
+@bot.on_message(filters.command("j2t"))
+async def json_to_txt(bot, message):
+    user_id = str(message.from_user.id)
+    subscription_data = read_subscription_data()
+
+    # Check if user is a premium user
+    if not any(user[0] == user_id for user in subscription_data):
+        return await message.reply_text(
+            "🚫 **You are not a premium user.**\n\n"
+            "🔑 Please contact my admin at: **@SanjayKagra86** for subscription details."
+        )
+
+    if not message.reply_to_message or not message.reply_to_message.document:
+        return await message.reply("📂 **Please reply to a JSON file.**")
+
+    file = await bot.download_media(message.reply_to_message.document)
+
+    try:
+        txt_filename = file.replace(".json", ".txt")
+        os.rename(file, txt_filename)  # Rename JSON to TXT without modifying content
+
+        await message.reply_document(txt_filename, caption="📄 **Here is your converted TXT file.**")
+
+    except Exception as e:
+        await message.reply(f"⚠️ **Error:** `{e}`")
+
+    finally:
+        os.remove(txt_filename)
+
+
+#============txt===========
+
 @bot.on_message(filters.command('t2t'))
 async def text_to_txt(client, message: Message):
     user_id = str(message.from_user.id)
