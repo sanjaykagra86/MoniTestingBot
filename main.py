@@ -221,93 +221,72 @@ async def add_channel(client, message: Message):
 #========J2T==========
 
 
+# Define the directory where you want to save the downloaded file
+download_dir = 'downloads/json'
+
+# Check if the directory exists, if not, create it
+if not os.path.exists(download_dir):
+    os.makedirs(download_dir)
+
 @bot.on_message(filters.command('j2t'))
 async def json_to_txt(client, message: Message):
-    user_id = str(message.from_user.id)
-    subscription_data = read_subscription_data()
+    # Check if a file is attached to the message
+    if message.document:
+        # Inform the user about the JSON file processing
+        status_message = await message.reply_text("📂 **JSON file received successfully...**\nReading the JSON...")
 
-    # Check if user is a premium user
-    if not any(user[0] == user_id for user in subscription_data):
-        return await message.reply_text(
-            "🚫 **Access Denied!**\n\n"
-            "🔑 **You are not a premium user.**\n\n"
-            "⚡ Please contact the admin at: **@SanjayKagra86** to get premium access."
-        )
+        # Download the JSON file to the specified directory
+        file_id = message.document.file_id
 
-    # Ensure a document (JSON file) is being replied to
-    if not message.reply_to_message or not message.reply_to_message.document:
-        return await message.reply("📂 **Please reply to a valid JSON file.**")
+        # Define the file path to save the downloaded JSON file
+        file_path = os.path.join(download_dir, 'temp.json')
 
-    # Get the file details
-    file_id = message.reply_to_message.document.file_id
-    file_name = message.reply_to_message.document.file_name
-    file_size = message.reply_to_message.document.file_size
+        try:
+            # Download the file and save it to the specified path
+            file_path = await bot.download_media(file_id, file_name=file_path)
+            await status_message.edit("🔍 **JSON file read successfully.**\nConverting to TXT...")
 
-    # Send initial message and start process
-    process_msg = await message.reply("🔄 **JSON file received successfully!**\n\n"
-                                      "📜 **Reading the JSON file...** Please wait.")
-
-    # Try downloading the file as 'temp.json'
-    try:
-        file_path = await bot.download_media(file_id, file_name="temp.json")
-    except Exception as e:
-        await process_msg.edit(f"⚠️ **Error downloading the file:** `{e}`")
-        return
-
-    # Check if the file was downloaded successfully
-    if not os.path.exists(file_path):
-        await process_msg.edit("⚠️ **Failed to download the JSON file.** Please try again.")
-        return
-
-    # Ask the user for the output file name (using bot.listen())
-    await process_msg.edit("💬 **Please provide the name for the output TXT file (without extension):**")
-
-    # Wait for the user's response (using bot.listen())
-    input_message = await bot.listen(message.chat.id)
-
-    # Get the file name from the user's input (sanitize if needed)
-    output_file_name = input_message.text.strip() + ".txt"  # Add .txt extension
-    sanitized_file_name = sanitize_file_name(output_file_name)
-
-    # Update the message to show that we are now writing to the TXT file
-    await process_msg.edit("📝 **Writing data to the TXT file...** Please wait while I convert it.")
-
-    try:
-        # Read and process the JSON file
-        with open(file_path, "r", encoding="utf-8") as json_file:
-            try:
-                data = json.load(json_file)  # Load JSON data
-            except json.JSONDecodeError:
-                await process_msg.edit("⚠️ **Invalid JSON file format!**\nPlease upload a valid JSON file.")
+            # Check if the file was downloaded successfully
+            if not os.path.exists(file_path):
+                await status_message.edit("❌ **Download failed. Please try again.**")
                 return
 
-        # Write to the TXT file
-        try:
-            with open(sanitized_file_name, "w", encoding="utf-8") as txt_file:
-                json.dump(data, txt_file, indent=4, ensure_ascii=False)  # Convert JSON to formatted TXT
+            # Read the downloaded JSON file
+            with open(file_path, 'r') as json_file:
+                json_data = json.load(json_file)
+
+            # Ask for output filename (without the extension)
+            await message.reply_text("Please provide the desired name for the TXT file (without extension):")
+            user_response = await bot.listen(message.chat.id)
+
+            # Get the user's response and sanitize the filename
+            output_filename = user_response.text.strip() + ".txt"
+            output_filename = re.sub(r'[^\w\s-]', '_', output_filename)  # Replace special characters with '_'
+            output_filename = output_filename.replace(" ", "_").replace("/", "_")  # Ensure the filename is safe
+
+            # Write JSON data to the TXT file
+            output_file_path = os.path.join(download_dir, output_filename)
+            with open(output_file_path, 'w') as txt_file:
+                json.dump(json_data, txt_file, indent=4)
+
+            # Inform the user that the file is written and ready for download
+            await status_message.edit("📝 **Data written to TXT file.**\nSending to you...")
+
+            # Send the generated TXT file back to the user
+            await bot.send_document(message.chat.id, output_file_path)
+
+            # Clean up the temporary files after sending the TXT file
+            os.remove(file_path)  # Delete the temporary JSON file
+            os.remove(output_file_path)  # Delete the generated TXT file
+
+            # Confirm that the file has been sent
+            await status_message.edit("✅ **Sent successfully!**")
+
         except Exception as e:
-            await process_msg.edit(f"⚠️ **Error while writing the file:** `{e}`")
-            return
+            await status_message.edit(f"❌ **Error processing the JSON file:** {str(e)}")
+    else:
+        await message.reply_text("🚫 **Please reply with a valid JSON file.**")
 
-        # Update message again to show that writing is complete
-        await process_msg.edit("✔️ **Data written successfully!**\n\n"
-                               "🚀 **Sending the TXT file to you...**")
-
-        # Send the converted TXT file to the user
-        await message.reply_document(sanitized_file_name, caption="📄 **Here is your converted TXT file.**")
-
-        # Final confirmation message
-        await process_msg.edit("✅ **Sent successfully!**\n\n"
-                               "🎉 Enjoy your converted file! 📚")
-
-    except Exception as e:
-        await process_msg.edit(f"⚠️ **Error during processing:** `{e}`")
-        return
-
-    finally:
-        os.remove(file_path)  # Delete the downloaded JSON file
-        if os.path.exists(sanitized_file_name):
-            os.remove(sanitized_file_name)  # Delete the created TXT file
 
 
 #============txt==========
