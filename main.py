@@ -221,8 +221,9 @@ async def add_channel(client, message: Message):
 #========J2T===========
 
 
-@bot.on_message(filters.command("j2t"))
-async def json_to_txt(bot, message):
+# Listen for the /j2t command
+@bot.on_message(filters.command('j2t'))
+async def json_to_txt(client, message: Message):
     user_id = str(message.from_user.id)
     subscription_data = read_subscription_data()
 
@@ -234,14 +235,20 @@ async def json_to_txt(bot, message):
             "⚡ Please contact the admin at: **@SanjayKagra86** to get premium access."
         )
 
+    # Check if the message has a document
     if not message.reply_to_message or not message.reply_to_message.document:
         return await message.reply("📂 **Please reply to a valid JSON file.**")
 
-    # First, download the JSON file
+    # Get the file ID and download the file
+    file_id = message.reply_to_message.document.file_id
     try:
-        file = await bot.download_media(message.reply_to_message.document)
+        file = await bot.download_media(file_id, file_name="temp.json")
     except Exception as e:
         return await message.reply(f"⚠️ **Error downloading the file:** `{e}`")
+
+    # Check if the file was downloaded successfully
+    if not os.path.exists(file):
+        return await message.reply("⚠️ **Failed to download the JSON file.** Please try again.")
 
     # Send an initial message indicating the process has started
     process_msg = await message.reply("🔄 **JSON file received successfully!**\n\n"
@@ -258,6 +265,7 @@ async def json_to_txt(bot, message):
         # Update the message to show that we are now writing to the TXT file
         await process_msg.edit("📝 **Writing data to the TXT file...** Please wait while I convert it.")
 
+        # Get the original file name without the extension and add ".txt"
         txt_filename = file.replace(".json", ".txt")
         
         try:
@@ -284,6 +292,7 @@ async def json_to_txt(bot, message):
         os.remove(file)  # Delete the downloaded JSON file
         if os.path.exists(txt_filename):
             os.remove(txt_filename)  # Delete the created TXT file
+
 
 
 #============txt===========
