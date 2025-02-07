@@ -225,7 +225,7 @@ async def add_channel(client, message: Message):
         )
 
 
-#===========J2T=========
+#==========J2T=========
 
 
 # Define download directory
@@ -233,8 +233,8 @@ download_dir = 'downloads/json'
 if not os.path.exists(download_dir):
     os.makedirs(download_dir)
 
-# Function to read subscription data
 def read_subscription_data():
+    """ Read subscription data from a file. """
     try:
         with open("subscriptions.json", "r") as file:
             return json.load(file)
@@ -243,95 +243,104 @@ def read_subscription_data():
 
 @bot.on_message(filters.command('j2t'))
 async def json_to_txt(client, message: Message):
-    """ Converts JSON file to TXT """
+    """ Converts JSON file to TXT in Title (Subname): Video Link format """
 
-    # ✅ Check if the user is premium
+    # ✅ Premium User Check
     user_id = str(message.from_user.id)
     subscription_data = read_subscription_data()
 
     if not any(user[0] == user_id for user in subscription_data):
         await message.reply_text(
-            "🚫 **You are not a premium user.**\n\n"            
+            "🚫 **You are not a premium user.**\n\n"
+            "🔑 Please contact the admin for subscription details."
         )
         return
 
-    # ✅ Ask user to send a JSON file
     await message.reply_text("📂 **Send a JSON file to convert it into a TXT file.**")
 
     try:
-        # ⏳ Wait for user response (timeout in 60 seconds)
         response = await bot.listen(message.chat.id, timeout=60)
     except asyncio.TimeoutError:
         await message.reply_text("⏳ **Timeout! You didn’t send a JSON file. Try again.**")
         return
 
-    # ✅ Validate if a JSON file is sent
-    if response.document and response.document.mime_type == 'application/json':
-        status_message = await response.reply_text("📥 **JSON file received... Downloading...**")
-
-        # Get the original file name
-        json_filename = response.document.file_name or "temp.json"
-
-        # Download JSON file
-        file_id = response.document.file_id
-        file_path = os.path.join(download_dir, json_filename)
-        
-        try:
-            file_path = await bot.download_media(file_id, file_name=file_path)
-            await status_message.edit("📖 **Reading JSON file...**")
-
-            # Validate JSON file
-            try:
-                with open(file_path, 'r', encoding="utf-8") as json_file:
-                    json_data = json.load(json_file)
-            except json.JSONDecodeError:
-                await status_message.edit("❌ **Invalid JSON file. Please send a valid JSON file.**")
-                os.remove(file_path)  # Clean up
-                return
-            
-            # ✅ Ask for output filename
-            await status_message.edit("📛 **Send a name for the TXT file (or type 'd' for default name):**")
-
-            try:
-                user_response = await bot.listen(message.chat.id, timeout=30)
-            except asyncio.TimeoutError:
-                await status_message.edit("⏳ **Timeout! You didn’t provide a filename. Using default name.**")
-                user_response = "d"
-
-            # ✅ Determine output file name
-            user_input = user_response.text.strip()
-
-            if user_input.lower() == "d":
-                output_filename = os.path.splitext(json_filename)[0] + ".txt"  # Keep original name
-            else:
-                output_filename = user_input + ".txt"
-
-            # Sanitize filename
-            output_filename = re.sub(r'[^\w\s-]', '_', output_filename)  # Remove special chars
-            output_filename = output_filename.replace(" ", "_")  # Replace spaces
-            output_filename = output_filename.encode('utf-8', 'ignore').decode('utf-8')  # Handle emojis
-
-            # ✅ Write JSON to TXT
-            output_file_path = os.path.join(download_dir, output_filename)
-            with open(output_file_path, 'w', encoding="utf-8") as txt_file:
-                json.dump(json_data, txt_file, indent=4)
-
-            await status_message.edit("📤 **TXT file ready. Sending...**")
-
-            # ✅ Send TXT file
-            await bot.send_document(message.chat.id, output_file_path)
-
-            # Cleanup
-            os.remove(file_path)
-            os.remove(output_file_path)
-
-            await status_message.edit("✅ **TXT file sent successfully!**")
-
-        except Exception as e:
-            await status_message.edit(f"❌ **Error processing JSON file:** {str(e)}")
-    else:
+    # ✅ Validate JSON file
+    if not response.document or not response.document.file_name.endswith(".json"):
         await message.reply_text("🚫 **Please send a valid JSON file.**")
-        
+        return
+
+    status_message = await response.reply_text("📥 **JSON file received... Downloading...**")
+
+    # ✅ Secure filename
+    json_filename = response.document.file_name
+    safe_json_filename = re.sub(r'[^\w\s-]', '_', json_filename)  
+    file_path = os.path.join(download_dir, safe_json_filename)
+
+    try:
+        # ✅ Download JSON file
+        downloaded_path = await bot.download_media(response.document.file_id, file_name=file_path)
+
+        if not os.path.exists(downloaded_path):
+            await status_message.edit("❌ **Download failed. Please try again.**")
+            return
+
+        await status_message.edit("📖 **Reading JSON file...**")
+
+        # ✅ Read and validate JSON
+        try:
+            with open(downloaded_path, 'r', encoding="utf-8") as json_file:
+                json_data = json.load(json_file)
+        except json.JSONDecodeError:
+            await status_message.edit("❌ **Invalid JSON file.**")
+            os.remove(downloaded_path)
+            return
+
+        # ✅ Ask for output filename
+        await status_message.edit("📛 **Send a name for the TXT file (or type 'd' for default name):**")
+
+        try:
+            user_response = await bot.listen(message.chat.id, timeout=30)
+        except asyncio.TimeoutError:
+            await status_message.edit("⏳ **Timeout! Using default name.**")
+            user_response = "d"
+
+        # ✅ Determine output file name
+        user_input = user_response.text.strip()
+
+        if user_input.lower() == "d":
+            output_filename = os.path.splitext(safe_json_filename)[0] + ".txt"
+        else:
+            output_filename = re.sub(r'[^\w\s-]', '_', user_input) + ".txt"
+
+        output_file_path = os.path.join(download_dir, output_filename)
+
+        # ✅ Write JSON to TXT (Title (Subname): Video Link format)
+        with open(output_file_path, 'w', encoding="utf-8") as txt_file:
+            for entry in json_data:
+                title = entry.get("title", "Unknown Title")
+                subname = entry.get("subname", "").strip()
+                file_url = entry.get("file_url", "No URL")
+
+                # Format: Title (Subname): Video Link
+                if subname:
+                    txt_file.write(f"{title} ({subname}): {file_url}\n")
+                else:
+                    txt_file.write(f"{title}: {file_url}\n")
+
+        await status_message.edit("📤 **TXT file ready. Sending...**")
+
+        # ✅ Send TXT file
+        await bot.send_document(message.chat.id, output_file_path)
+
+        # ✅ Cleanup
+        os.remove(downloaded_path)
+        os.remove(output_file_path)
+
+        await status_message.edit("✅ **TXT file sent successfully!**")
+
+    except Exception as e:
+        await status_message.edit(f"❌ **Error:** {str(e)}")
+
 
 
 #============t2t==========
