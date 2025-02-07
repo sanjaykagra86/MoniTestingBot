@@ -225,7 +225,7 @@ async def add_channel(client, message: Message):
         )
 
 
-#=============J2T==============
+#============J2T=============
 
 
 # Define the directory where you want to save the downloaded file
@@ -235,17 +235,45 @@ download_dir = 'downloads/json'
 if not os.path.exists(download_dir):
     os.makedirs(download_dir)
 
+# Function to read subscription data (modify this function as needed)
+def read_subscription_data():
+    # Load subscription data from a file or database (modify as per your setup)
+    try:
+        with open("subscriptions.json", "r") as file:
+            return json.load(file)
+    except (FileNotFoundError, json.JSONDecodeError):
+        return []
+
 @bot.on_message(filters.command('j2t'))
 async def json_to_txt(client, message: Message):
-    # Check if a file is attached to the message
-    if message.document:
+    # Check if the user is a premium subscriber
+    user_id = str(message.from_user.id)
+    subscription_data = read_subscription_data()
+
+    if not any(user[0] == user_id for user in subscription_data):
+        await message.reply_text(
+            "🚫 **You are not a premium user.**\n\n"
+            "🔑 Please contact the admin for subscription details."
+        )
+        return
+
+    # Ask the user to send a JSON file
+    await message.reply_text("🚨 **Please send a JSON file to convert it into a TXT file.**")
+
+    try:
+        # Wait for the user to send a document (timeout after 60 seconds)
+        response = await bot.listen(message.chat.id, timeout=60)
+    except asyncio.TimeoutError:
+        await message.reply_text("⏳ **Timeout! You didn't send a JSON file in time. Please try again.**")
+        return
+
+    # Check if a document (file) is attached and its type is JSON
+    if response.document and response.document.mime_type == 'application/json':
         # Inform the user about the JSON file processing
-        status_message = await message.reply_text("📂 **JSON file received successfully...**\nReading the JSON...")
+        status_message = await response.reply_text("📂 **JSON file received successfully...**\nReading the JSON...")
 
         # Download the JSON file to the specified directory
-        file_id = message.document.file_id
-
-        # Define the file path to save the downloaded JSON file
+        file_id = response.document.file_id
         file_path = os.path.join(download_dir, 'temp.json')
 
         try:
@@ -259,17 +287,28 @@ async def json_to_txt(client, message: Message):
                 return
 
             # Read the downloaded JSON file
-            with open(file_path, 'r') as json_file:
-                json_data = json.load(json_file)
+            try:
+                with open(file_path, 'r') as json_file:
+                    json_data = json.load(json_file)
+            except json.JSONDecodeError:
+                await status_message.edit("❌ **Invalid JSON file. Please send a valid JSON file.**")
+                os.remove(file_path)  # Clean up the invalid file
+                return
 
             # Ask for output filename (without the extension)
-            await message.reply_text("Please provide the desired name for the TXT file (without extension):")
-            user_response = await bot.listen(message.chat.id)
+            await status_message.edit("✏️ **Please provide the desired name for the TXT file (without extension):**")
+
+            try:
+                user_response = await bot.listen(message.chat.id, timeout=30)
+            except asyncio.TimeoutError:
+                await status_message.edit("⏳ **Timeout! You didn't provide a filename in time. Please try again.**")
+                os.remove(file_path)
+                return
 
             # Get the user's response and sanitize the filename
             output_filename = user_response.text.strip() + ".txt"
             output_filename = re.sub(r'[^\w\s-]', '_', output_filename)  # Replace special characters with '_'
-            output_filename = output_filename.replace(" ", "_").replace("/", "_")  # Ensure the filename is safe
+            output_filename = output_filename.replace(" ", "_").encode('utf-8', 'ignore').decode('utf-8')  # Safe filename
 
             # Write JSON data to the TXT file
             output_file_path = os.path.join(download_dir, output_filename)
@@ -292,8 +331,7 @@ async def json_to_txt(client, message: Message):
         except Exception as e:
             await status_message.edit(f"❌ **Error processing the JSON file:** {str(e)}")
     else:
-        await message.reply_text("🚫 **Please reply with a valid JSON file.**")
-
+        await message.reply_text("🚫 **Please send a valid JSON file.**")
 
 
 #============t2t==========
