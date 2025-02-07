@@ -308,8 +308,7 @@ async def text_to_txt(client, message: Message):
     # Check if the user is a premium user
     if not any(user[0] == user_id for user in subscription_data):
         await message.reply_text(
-            "🚫 **You are not a premium user.**\n\n"
-            "🔑 Please contact my admin at: **@SanjayKagra86** for subscription details."
+            "🚫 **You are not a premium user.**\n\n"           
         )
         return
 
@@ -390,8 +389,7 @@ async def edit_txt(client, message: Message):
     # Check if the user is a premium user
     if not any(user[0] == user_id for user in subscription_data):
         await message.reply_text(
-            "🚫 **You are not a premium user.**\n\n"
-            "🔑 Please contact my admin at: [**SanjayKagra86**](https://t.me/SanjayKagra86) 🩷 for subscription details."
+            "🚫 **You are not a premium user.**\n\n"            
         )
         return
 
@@ -579,8 +577,7 @@ async def ytplaylist_to_txt(client: Client, message: Message):
     # Verify premium user
     if not any(user[0] == user_id for user in subscription_data):
         await message.reply_text(
-            "🚫 **You are not a premium user.**\n\n"
-            "🔑 Please contact my admin at: **@SanjayKagra86** for subscription details."
+            "🚫 **You are not a premium user.**\n\n"           
         )
         return
 
@@ -756,8 +753,7 @@ async def tcut_handler(client: Client, m: Message):
     # Check if user is a premium user
     if not any(user[0] == user_id for user in subscription_data):
         await subscription_msg.edit_text(
-            "🚫 **You are not a premium user.**\n\n"
-            "🔑 Please contact my admin at: **@SanjayKagra86** for subscription details."
+            "🚫 **You are not a premium user.**\n\n"            
         )
         return
 
@@ -979,7 +975,7 @@ async def process_audio_notes(client, message):
     if not check_subscription(user_id):
         await message.reply_text(
             "🚫 Access Denied!\n\n"
-            "🔑 Oops! It seems you're not a premium user. To unlock this feature, please contact the admin at: @SanjayKagra86.\n\n"
+            "🔑 Oops! It seems you're not a premium user. To unlock this feature, please contact the admin.\n\n"
             "✨ Upgrade Now for premium benefits!"
         )
         return
@@ -1047,7 +1043,7 @@ async def process_frames_notes(client, message):
     if not check_subscription(user_id):
         await message.reply_text(
             "🚫 Oops! Access Restricted.\n\n"
-            "🔑 You're not a premium user yet! To get exclusive access to Frames Notes, contact the admin at: @SanjayKagra86.\n\n"
+            "🔑 You're not a premium user yet! To get exclusive access to Frames Notes, contact the admin.\n\n"
             "✨ Become a Premium Member Now for instant access!"
         )
         return
@@ -1111,7 +1107,7 @@ async def process_combined_notes(client, message):
     if not check_subscription(user_id):
         await message.reply_text(
             "🚫 Access Denied!\n\n"
-            "🔑 Sorry! You need a premium subscription to unlock this feature. Please contact the admin at: @SanjayKagra86 to upgrade.\n\n"
+            "🔑 Sorry! You need a premium subscription to unlock this feature. Please contact the admin.\n\n"
             "✨ Get Premium for combined video notes in both audio and frame format!"
         )
         return
@@ -1198,7 +1194,7 @@ async def start_command(bot: Client, message: Message):
         "➠ **Can Extract Videos & PDFs From Your Text File and Upload to Telegram!**\n"
         "➠ **For Guide Use Command /guide 📖**\n\n"
         "➠ **Use /moni Command to Download From TXT File** 📄\n\n"
-        "➠ **𝐌𝐚𝐝𝐞 𝐁𝐲:** [SanjayKagra86](https://t.me/SanjayKagra86) 🩷"
+        "➠ **𝐌𝐚𝐝𝐞 𝐁𝐲:** **[SanjayKagra86](https://t.me/SanjayKagra86)🩷**"
     )
 
     # Send the image with caption and buttons
