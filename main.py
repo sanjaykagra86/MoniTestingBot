@@ -391,7 +391,7 @@ async def edit_txt(client, message: Message):
     if not any(user[0] == user_id for user in subscription_data):
         await message.reply_text(
             "🚫 **You are not a premium user.**\n\n"
-            "🔑 Please contact my admin at: **@SanjayKagra86** for subscription details."
+            "🔑 Please contact my admin at: [**SanjayKagra86**](https://t.me/SanjayKagra86) 🩷 for subscription details."
         )
         return
 
@@ -1198,7 +1198,7 @@ async def start_command(bot: Client, message: Message):
         "➠ **Can Extract Videos & PDFs From Your Text File and Upload to Telegram!**\n"
         "➠ **For Guide Use Command /guide 📖**\n\n"
         "➠ **Use /moni Command to Download From TXT File** 📄\n\n"
-        "➠ **𝐌𝐚𝐝𝐞 𝐁𝐲:** [**SanjayKagra86🩷**](https://t.me/SanjayKagra86)
+        "➠ **𝐌𝐚𝐝𝐞 𝐁𝐲:** [**SanjayKagra86**](https://t.me/SanjayKagra86) 🩷"
     )
 
     # Send the image with caption and buttons
