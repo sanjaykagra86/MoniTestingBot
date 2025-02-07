@@ -230,12 +230,21 @@ async def add_channel(client, message: Message):
 
 
 
+from pyrogram import Client, filters
+from pyrogram.types import Message
+import asyncio
+import aiohttp
 from bs4 import BeautifulSoup
 from selenium import webdriver
 from selenium.webdriver.chrome.service import Service
 from webdriver_manager.chrome import ChromeDriverManager
 import undetected_chromedriver as uc
 from playwright.async_api import async_playwright
+import os
+
+# Chrome Binary Path (Set Manually)
+CHROME_BINARY_PATH = "/usr/bin/google-chrome"  # Linux
+# CHROME_BINARY_PATH = "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"  # Windows
 
 # Function to scrape normally (for non-JS sites)
 async def scrape_with_bs4(url):
@@ -266,7 +275,8 @@ async def scrape_with_bs4(url):
 async def scrape_with_selenium(url):
     """Scrape video links using Selenium (For JavaScript sites)"""
     options = webdriver.ChromeOptions()
-    options.add_argument("--headless")
+    options.binary_location = CHROME_BINARY_PATH
+    options.add_argument("--headless")  # Run in background
     options.add_argument("--disable-gpu")
     options.add_argument("--no-sandbox")
     options.add_argument("--disable-blink-features=AutomationControlled")
@@ -317,10 +327,11 @@ async def scrape_with_playwright(url):
 
 # Save scraped data to a file
 async def save_to_txt(filename, video_data):
-    with open(filename, "w", encoding="utf-8") as file:
+    filepath = f"/tmp/{filename}.txt"
+    with open(filepath, "w", encoding="utf-8") as file:
         for line in video_data:
             file.write(line + "\n")
-    return filename
+    return filepath
 
 # Telegram Bot Command
 @bot.on_message(filters.command("webscrape"))
@@ -331,7 +342,7 @@ async def webscrape(client, message: Message):
         return
 
     url = args[1]
-    filename = args[2] + ".txt"
+    filename = args[2]
 
     await message.reply_text(f"🔍 **Scraping website:** `{url}` ...")
 
@@ -356,7 +367,9 @@ async def webscrape(client, message: Message):
 
     await message.reply_text("✅ **Scraping Complete! Sending File...**")
     await client.send_document(message.chat.id, file_path, caption="🎥 **Here are the scraped video links!**")
-
+    
+    # Remove file after sending
+    os.remove(file_path)
 
 
 #==========J2T========
