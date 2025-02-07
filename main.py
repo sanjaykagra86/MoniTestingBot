@@ -1198,7 +1198,7 @@ async def start_command(bot: Client, message: Message):
         "➠ **Can Extract Videos & PDFs From Your Text File and Upload to Telegram!**\n"
         "➠ **For Guide Use Command /guide 📖**\n\n"
         "➠ **Use /moni Command to Download From TXT File** 📄\n\n"
-        "➠ <b>𝐌𝐚𝐝𝐞 𝐁𝐲:</b> <a href="https://t.me/SanjayKagra86"><b>SanjayKagra86</b></a> 🩷"
+        "➠ **𝐌𝐚𝐝𝐞 𝐁𝐲:** [SanjayKagra86](https://t.me/SanjayKagra86) 🩷"
     )
 
     # Send the image with caption and buttons
