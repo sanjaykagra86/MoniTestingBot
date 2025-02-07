@@ -225,7 +225,141 @@ async def add_channel(client, message: Message):
         )
 
 
-#==========J2T=========
+
+#==========Webscrape============
+
+
+
+from bs4 import BeautifulSoup
+from selenium import webdriver
+from selenium.webdriver.chrome.service import Service
+from webdriver_manager.chrome import ChromeDriverManager
+import undetected_chromedriver as uc
+from playwright.async_api import async_playwright
+
+# Function to scrape normally (for non-JS sites)
+async def scrape_with_bs4(url):
+    """Scrape video links using aiohttp + BeautifulSoup (Fastest)"""
+    headers = {"User-Agent": "Mozilla/5.0"}
+    
+    async with aiohttp.ClientSession() as session:
+        async with session.get(url, headers=headers) as response:
+            if response.status != 200:
+                return []
+
+            html = await response.text()
+            soup = BeautifulSoup(html, "html.parser")
+            video_data = []
+
+            video_elements = soup.find_all("video")
+            title_element = soup.find("title")
+
+            for video in video_elements:
+                video_url = video.get("src")
+                video_title = title_element.get_text(strip=True) if title_element else "Unknown Title"
+                if video_url:
+                    video_data.append(f"{video_title}: {video_url}")
+
+            return video_data
+
+# Function to scrape JS sites using Selenium
+async def scrape_with_selenium(url):
+    """Scrape video links using Selenium (For JavaScript sites)"""
+    options = webdriver.ChromeOptions()
+    options.add_argument("--headless")
+    options.add_argument("--disable-gpu")
+    options.add_argument("--no-sandbox")
+    options.add_argument("--disable-blink-features=AutomationControlled")
+
+    driver = uc.Chrome(service=Service(ChromeDriverManager().install()), options=options)
+    driver.get(url)
+    await asyncio.sleep(5)  # Wait for JS to load
+
+    soup = BeautifulSoup(driver.page_source, "html.parser")
+    driver.quit()
+
+    video_data = []
+    video_elements = soup.find_all("video")
+    title_element = soup.find("title")
+
+    for video in video_elements:
+        video_url = video.get("src")
+        video_title = title_element.get_text(strip=True) if title_element else "Unknown Title"
+        if video_url:
+            video_data.append(f"{video_title}: {video_url}")
+
+    return video_data
+
+# Function to scrape JS sites using Playwright
+async def scrape_with_playwright(url):
+    """Scrape video links using Playwright (For Advanced JS sites)"""
+    async with async_playwright() as p:
+        browser = await p.chromium.launch(headless=True)
+        page = await browser.new_page()
+        await page.goto(url, timeout=60000)
+        await asyncio.sleep(5)  # Wait for JS to load
+        
+        content = await page.content()
+        soup = BeautifulSoup(content, "html.parser")
+        await browser.close()
+
+        video_data = []
+        video_elements = soup.find_all("video")
+        title_element = soup.find("title")
+
+        for video in video_elements:
+            video_url = video.get("src")
+            video_title = title_element.get_text(strip=True) if title_element else "Unknown Title"
+            if video_url:
+                video_data.append(f"{video_title}: {video_url}")
+
+        return video_data
+
+# Save scraped data to a file
+async def save_to_txt(filename, video_data):
+    with open(filename, "w", encoding="utf-8") as file:
+        for line in video_data:
+            file.write(line + "\n")
+    return filename
+
+# Telegram Bot Command
+@bot.on_message(filters.command("webscrape"))
+async def webscrape(client, message: Message):
+    args = message.text.split(" ", 2)
+    if len(args) < 3:
+        await message.reply_text("❌ **Usage:** `/webscrape <URL> <filename>`")
+        return
+
+    url = args[1]
+    filename = args[2] + ".txt"
+
+    await message.reply_text(f"🔍 **Scraping website:** `{url}` ...")
+
+    # Try BeautifulSoup (Fastest)
+    video_links = await scrape_with_bs4(url)
+
+    # If no links found, try Selenium
+    if not video_links:
+        await message.reply_text("⚡ Trying Selenium for JavaScript-based site...")
+        video_links = await scrape_with_selenium(url)
+
+    # If still no links, try Playwright
+    if not video_links:
+        await message.reply_text("⚡ Trying Playwright for advanced JS site...")
+        video_links = await scrape_with_playwright(url)
+
+    if not video_links:
+        await message.reply_text("❌ **No videos found on this page.**")
+        return
+
+    file_path = await save_to_txt(filename, video_links)
+
+    await message.reply_text("✅ **Scraping Complete! Sending File...**")
+    await client.send_document(message.chat.id, file_path, caption="🎥 **Here are the scraped video links!**")
+
+
+
+#==========J2T========
 
 
 # Define download directory
