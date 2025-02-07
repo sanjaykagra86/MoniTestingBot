@@ -13,8 +13,11 @@ import cloudscraper
 import datetime
 import ffmpeg
 import logging 
+import string
 import wget
+import youtube_dl
 
+from pytube import Playlist
 from yt_dlp import YoutubeDL
 import yt_dlp as youtube_dl
 import core as helper
@@ -128,6 +131,10 @@ image_urls = [
     # Add more image URLs as needed
 ]
 
+
+#=============/h2t==============
+
+
 @bot.on_message(filters.command('h2t'))
 async def add_channel(client, message: Message):
     user_id = str(message.from_user.id)
@@ -218,7 +225,8 @@ async def add_channel(client, message: Message):
             f"🚨 **An unexpected error occurred**: {str(e)}.\nPlease try again or contact support if the issue persists."
         )
 
-#========J2T==========
+
+#=============J2T==============
 
 
 # Define the directory where you want to save the downloaded file
@@ -289,7 +297,7 @@ async def json_to_txt(client, message: Message):
 
 
 
-#============txt==========
+#============t2t==========
 
 
 @bot.on_message(filters.command('t2t'))
@@ -363,6 +371,12 @@ async def text_to_txt(client, message: Message):
         await message.reply_text(
             f"🚨 **An unexpected error occurred**: {str(e)}.\nPlease try again or contact support if the issue persists."
         )
+
+
+
+#=============/E2t===============
+
+
 
 # Define paths for uploaded file and processed file
 UPLOAD_FOLDER = '/path/to/upload/folder'
@@ -482,124 +496,11 @@ async def edit_txt(client, message: Message):
         if os.path.exists(uploaded_file_path):
             os.remove(uploaded_file_path)
 
-from pytube import Playlist
-import youtube_dl
 
-# --- Configuration ---
-logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 
-# --- Utility Functions ---
+#================/Playlist-Function===========
 
-def read_subscription_data():
-    """
-    Reads subscription data from a JSON file to verify premium users.
-    """
-    try:
-        with open("subscription_data.json", "r") as file:
-            return json.load(file)  # Expected format: [["user_id", "expiry_date"], ...]
-    except FileNotFoundError:
-        return []
 
-def sanitize_filename(name):
-    """
-    Sanitizes a string to create a valid filename.
-    """
-    return re.sub(r'[^\w\s-]', '', name).strip().replace(' ', '_')
-
-def get_playlist_videos(playlist_url):
-    """
-    Retrieves video titles and URLs from a YouTube playlist.
-    """
-    try:
-        playlist = Playlist(playlist_url)
-        playlist_title = playlist.title
-        videos = {video.title: video.watch_url for video in playlist.videos}
-        return playlist_title, videos
-    except Exception as e:
-        logging.error(f"Error retrieving playlist videos: {e}")
-        return None, None
-
-def get_channel_videos(channel_url):
-    """
-    Retrieves video titles and URLs from a YouTube channel.
-    """
-    ydl_opts = {
-        'quiet': True,
-        'extract_flat': True,
-        'skip_download': True
-    }
-    try:
-        with youtube_dl.YoutubeDL(ydl_opts) as ydl:
-            result = ydl.extract_info(channel_url, download=False)
-            if 'entries' in result:
-                channel_name = result['title']
-                videos = {entry['title']: entry['url'] for entry in result['entries'] if 'url' in entry}
-                return videos, channel_name
-            return None, None
-    except Exception as e:
-        logging.error(f"Error retrieving channel videos: {e}")
-        return None, None
-
-def save_to_file(videos, name):
-    """
-    Saves video titles and URLs to a .txt file.
-    """
-    filename = f"{sanitize_filename(name)}.txt"
-    with open(filename, 'w', encoding='utf-8') as file:
-        for title, url in videos.items():
-            formatted_url = url if url.startswith("https://") else f"https://www.youtube.com/watch?v={url}"
-            file.write(f"{title}: {formatted_url}\n")
-    return filename
-
-# --- Bot Command ---
-
-@bot.on_message(filters.command('yt2t'))
-async def ytplaylist_to_txt(client: Client, message: Message):
-    """
-    Handles the extraction of YouTube playlist/channel videos and sends a .txt file.
-    """
-    user_id = str(message.from_user.id)
-    subscription_data = read_subscription_data()
-
-    # Verify premium user
-    if not any(user[0] == user_id for user in subscription_data):
-        await message.reply_text(
-            "🚫 **You are not a premium user.**\n\n"
-            "🔑 Please contact my admin at: **@SanjayKagra86** for subscription details."
-        )
-        return
-
-    # Request YouTube URL
-    await message.delete()
-    editable = await message.reply_text("📥 **Please enter the YouTube Playlist or Channel URL:**")
-    input_msg = await client.listen(editable.chat.id)
-    youtube_url = input_msg.text
-    await input_msg.delete()
-    await editable.delete()
-
-    # Process the URL
-    if 'playlist' in youtube_url:
-        playlist_title, videos = get_playlist_videos(youtube_url)
-        if videos:
-            file_name = save_to_file(videos, playlist_title)
-            await message.reply_document(
-                document=file_name, 
-                caption=f"🎉 **Here is the text file with titles and URLs of the playlist:** `{playlist_title}`"
-            )
-            os.remove(file_name)
-        else:
-            await message.reply_text("⚠️ **Unable to retrieve the playlist. Please check the URL.**")
-    else:
-        videos, channel_name = get_channel_videos(youtube_url)
-        if videos:
-            file_name = save_to_file(videos, channel_name)
-            await message.reply_document(
-                document=file_name, 
-                caption=f"🎉 **Here is the text file with titles and URLs of the channel:** `{channel_name}`"
-            )
-            os.remove(file_name)
-        else:
-            await message.reply_text("⚠️ **No videos found or the URL is invalid. Please try again.**")
 
 # --- Configuration ---
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
@@ -663,7 +564,9 @@ def save_to_file(videos, name):
                 file.write(f"{title}: {url}\n")
     return filename
 
-# --- Bot Command ---
+
+#===============/Yt2txt================
+
 
 @bot.on_message(filters.command('yt2txt'))
 async def ytplaylist_to_txt(client: Client, message: Message):
@@ -701,13 +604,10 @@ async def ytplaylist_to_txt(client: Client, message: Message):
     else:
         await message.reply_text("⚠️ **Unable to retrieve videos. Please check the URL.**")
 
+
+
 #=======================Fake-Cookies-Yt=============
 
-import random
-import string
-import os
-from pyrogram import Client, filters
-from pyrogram.types import Message
 
 # Admin user ID (change to your actual Telegram ID)
 ADMIN_ID = 5548106944  # Replace this with your admin ID
@@ -741,6 +641,9 @@ def generate_fake_cookies(file_name='cookies.txt', num_cookies=5):
 async def send_confirmation_message(chat_id, message):
     """Send a confirmation message to the user."""
     await app.send_message(chat_id, message)
+
+
+#=============/fake_cookie=========
 
 
 # Handler for the /fake_cookie command
@@ -829,6 +732,11 @@ def create_diff_file(diff, output_filename="Moni_diff.txt"):
 DOWNLOAD_DIR = 'downloads/'
 if not os.path.exists(DOWNLOAD_DIR):
     os.makedirs(DOWNLOAD_DIR)  # Create the downloads directory if it doesn't exist
+
+
+
+#==================/Tcut==============
+
 
 # Handler for the /tcut command
 @bot.on_message(filters.command("tcut"))
@@ -1059,6 +967,10 @@ def create_combined_pdf(text, frames_folder, pdf_path):
         print(f"Error creating combined PDF: {e}")
         return False
 
+
+#===============/Notes==============
+
+
 # 🔹 Bot Command: Video to Smart Audio Notes
 @bot.on_message(filters.command("audio_notes"))
 async def process_audio_notes(client, message):
@@ -1121,6 +1033,12 @@ async def process_audio_notes(client, message):
         if os.path.exists(pdf_path):
             os.remove(pdf_path)
 
+
+
+
+#================Notes2================
+
+
 # 🔹 Bot Command: Video to Smart Frames Notes
 @bot.on_message(filters.command("frames_notes"))
 async def process_frames_notes(client, message):
@@ -1177,6 +1095,12 @@ async def process_frames_notes(client, message):
             shutil.rmtree(frames_folder)
         if os.path.exists(pdf_path):
             os.remove(pdf_path)
+
+
+
+
+#==============Notes3===============
+
 
 
 # 🔹 Bot Command: Video to Smart Combined Notes
@@ -1274,7 +1198,7 @@ async def start_command(bot: Client, message: Message):
         "➠ **Can Extract Videos & PDFs From Your Text File and Upload to Telegram!**\n"
         "➠ **For Guide Use Command /guide 📖**\n\n"
         "➠ **Use /moni Command to Download From TXT File** 📄\n\n"
-        "➠ **𝐌𝐚𝐝𝐞 𝐁𝐲:** @SanjayKagra86🩷"
+        "➠ **𝐌𝐚𝐝𝐞 𝐁𝐲:** [**SanjayKagra86🩷**](https://t.me/SanjayKagra86)
     )
 
     # Send the image with caption and buttons
@@ -1287,6 +1211,12 @@ async def start_command(bot: Client, message: Message):
 
     # Delete the loading message
     await loading_message.delete()
+
+
+
+#===============/Cookies================
+
+
 
 # Retrieve the cookies file path from the environment variable or set the default path
 COOKIES_FILE_PATH = os.getenv("COOKIES_FILE_PATH", "youtube_cookies.txt")
@@ -1336,6 +1266,11 @@ async def cookies_handler(client: Client, m: Message):
         await m.reply_text(f"⚠️ An error occurred: {str(e)}")
 
 
+
+#==========/instacookies===========
+
+
+
 # Retrieve the cookies file path from the environment variable or set the default path
 INSTAGRAM_COOKIES_PATH = os.getenv("INSTAGRAM_COOKIES_PATH", "instagram_cookies.txt")
 ADMIN_ID = 5548106944  # Admin ID for restricting the command
@@ -1383,11 +1318,10 @@ async def instacookies_handler(client: Client, m: Message):
     except Exception as e:
         await m.reply_text(f"⚠️ An error occurred: {str(e)}")
 
-import json
-import os
-import sys
-from pyrogram import Client, filters
-from pyrogram.types import Message
+
+
+#==========Subscription=========
+
 
 # File paths
 SUBSCRIPTION_FILE = "subscription_data.txt"
