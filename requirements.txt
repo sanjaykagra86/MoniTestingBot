@@ -46,3 +46,7 @@ reportlab
 ffmpeg-python
 fpdf
 PyMuPDF
+selenium
+playwright
+undetected-chromedriver
+webdriver-manager
