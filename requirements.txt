@@ -50,3 +50,4 @@ selenium
 playwright
 undetected-chromedriver
 webdriver-manager
+wikipedia-api
