@@ -324,6 +324,7 @@ async def webscrape(client, message: Message):
 #========Search===========
 
 
+
 DOWNLOAD_FOLDER = "downloads"
 os.makedirs(DOWNLOAD_FOLDER, exist_ok=True)
 
@@ -374,7 +375,7 @@ async def search_handler(client, message):
     query = " ".join(message.command[1:]).lower()
 
     if not query:
-        await message.reply_text("❌ **Please enter a search query!**\n\nExample: `/search India latest news`", parse_mode="markdown")
+        await message.reply_text("❌ **Please enter a search query!**\n\nExample: `/search India latest news`", parse_mode="markdown2")
         return
 
     msg = await message.reply_text("⏳ **Searching...**", parse_mode="markdown2")
@@ -382,36 +383,36 @@ async def search_handler(client, message):
     if "news" in query or "latest" in query or "आज की खबर" in query:
         news = await get_latest_news()
         if news:
-            await msg.edit(f"🗞 **Aaj ki Taza Khabar:**\n\n{news}", parse_mode="markdown", disable_web_page_preview=True)
+            await msg.edit(f"🗞 **Aaj ki Taza Khabar:**\n\n{news}", parse_mode="markdown2", disable_web_page_preview=True)
         else:
-            await msg.edit("❌ **News fetch nahi ho payi. Try again.**", parse_mode="markdown")
+            await msg.edit("❌ **News fetch nahi ho payi. Try again.**", parse_mode="markdown2")
         return
 
     if "pdf" in query or "book" in query or "download" in query:
         file_url = await google_search(query, "pdf")
         if file_url:
-            await msg.edit(f"📄 **Yeh lo tumhara PDF:** `{query}`", parse_mode="markdown")
+            await msg.edit(f"📄 **Yeh lo tumhara PDF:** `{query}`", parse_mode="markdown2")
             await message.reply_document(file_url)
             return
 
     elif "image" in query or "photo" in query or "pic" in query:
         file_url = await google_search(query, "jpg") or await google_search(query, "png")
         if file_url:
-            await msg.edit(f"🖼 **Yeh lo tumhari image:** `{query}`", parse_mode="markdown")
+            await msg.edit(f"🖼 **Yeh lo tumhari image:** `{query}`", parse_mode="markdown2")
             await message.reply_photo(file_url)
             return
 
     elif "wikipedia" in query or "wiki" in query:
         wiki_result = await get_wikipedia_summary(query.replace("wikipedia", "").strip())
-        await msg.edit(wiki_result, parse_mode="markdown", disable_web_page_preview=True)
+        await msg.edit(wiki_result, parse_mode="markdown2", disable_web_page_preview=True)
         return
 
     elif "youtube" in query or "video" in query:
         video_url = await google_search(query, "site:youtube.com")
         if video_url:
-            await msg.edit(f"🎥 **YouTube Video Found:**\n🔗 [Watch Here]({video_url})", parse_mode="markdown", disable_web_page_preview=True)
+            await msg.edit(f"🎥 **YouTube Video Found:**\n🔗 [Watch Here]({video_url})", parse_mode="markdown2", disable_web_page_preview=True)
         else:
-            await msg.edit("❌ **YouTube video nahi mila.**", parse_mode="markdown")
+            await msg.edit("❌ **YouTube video nahi mila.**", parse_mode="markdown2")
         return
 
     elif "html" in query:
@@ -420,7 +421,7 @@ async def search_handler(client, message):
             file_path = f"{DOWNLOAD_FOLDER}/result.html"
             with open(file_path, "w") as file:
                 file.write(f"<h1>Search Result for {query}</h1><p><a href='{search_result}'>Click here</a></p>")
-            await msg.edit(f"🌐 **Yeh lo tumhara HTML file:** `{query}`", parse_mode="markdown")
+            await msg.edit(f"🌐 **Yeh lo tumhara HTML file:** `{query}`", parse_mode="markdown2")
             await message.reply_document(file_path)
             return
 
@@ -430,7 +431,7 @@ async def search_handler(client, message):
             file_path = f"{DOWNLOAD_FOLDER}/result.txt"
             with open(file_path, "w") as file:
                 file.write(f"Search Result for {query}: {search_result}")
-            await msg.edit(f"📝 **Yeh lo tumhara TXT file:** `{query}`", parse_mode="markdown")
+            await msg.edit(f"📝 **Yeh lo tumhara TXT file:** `{query}`", parse_mode="markdown2")
             await message.reply_document(file_path)
             return
 
@@ -442,6 +443,7 @@ async def search_handler(client, message):
             parse_mode="markdown2",
             disable_web_page_preview=True
         )
+
 
 
 #==========J2T========
