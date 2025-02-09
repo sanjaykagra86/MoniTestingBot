@@ -374,44 +374,44 @@ async def search_handler(client, message):
     query = " ".join(message.command[1:]).lower()
 
     if not query:
-        await message.reply_text("❌ <b>Please enter a search query!</b>\n\nExample: <code>/search India latest news</code>", parse_mode="html")
+        await message.reply_text("❌ <b>Please enter a search query!</b>\n\nExample: <code>/search India latest news</code>", parse_mode="HTML")
         return
 
-    msg = await message.reply_text("⏳ <b>Searching...</b>", parse_mode="html")
+    msg = await message.reply_text("⏳ <b>Searching...</b>", parse_mode="HTML")
 
     if "news" in query or "latest" in query or "आज की खबर" in query:
         news = await get_latest_news()
         if news:
-            await msg.edit(f"🗞 <b>Aaj ki Taza Khabar:</b>\n\n{news}", parse_mode="html", disable_web_page_preview=True)
+            await msg.edit(f"🗞 <b>Aaj ki Taza Khabar:</b>\n\n{news}", parse_mode="HTML", disable_web_page_preview=True)
         else:
-            await msg.edit("❌ <b>News fetch nahi ho payi. Try again.</b>", parse_mode="html")
+            await msg.edit("❌ <b>News fetch nahi ho payi. Try again.</b>", parse_mode="HTML")
         return
 
     if "pdf" in query or "book" in query or "download" in query:
         file_url = await google_search(query, "pdf")
         if file_url:
-            await msg.edit(f"📄 <b>Yeh lo tumhara PDF:</b> <code>{query}</code>", parse_mode="html")
+            await msg.edit(f"📄 <b>Yeh lo tumhara PDF:</b> <code>{query}</code>", parse_mode="HTML")
             await message.reply_document(file_url)
             return
 
     elif "image" in query or "photo" in query or "pic" in query:
         file_url = await google_search(query, "jpg") or await google_search(query, "png")
         if file_url:
-            await msg.edit(f"🖼 <b>Yeh lo tumhari image:</b> <code>{query}</code>", parse_mode="html")
+            await msg.edit(f"🖼 <b>Yeh lo tumhari image:</b> <code>{query}</code>", parse_mode="HTML")
             await message.reply_photo(file_url)
             return
 
     elif "wikipedia" in query or "wiki" in query:
         wiki_result = await get_wikipedia_summary(query.replace("wikipedia", "").strip())
-        await msg.edit(wiki_result, parse_mode="html", disable_web_page_preview=True)
+        await msg.edit(wiki_result, parse_mode="HTML", disable_web_page_preview=True)
         return
 
     elif "youtube" in query or "video" in query:
         video_url = await google_search(query, "site:youtube.com")
         if video_url:
-            await msg.edit(f"🎥 <b>YouTube Video Found:</b>\n🔗 <a href='{video_url}'>Watch Here</a>", parse_mode="html", disable_web_page_preview=True)
+            await msg.edit(f"🎥 <b>YouTube Video Found:</b>\n🔗 <a href='{video_url}'>Watch Here</a>", parse_mode="HTML", disable_web_page_preview=True)
         else:
-            await msg.edit("❌ <b>YouTube video nahi mila.</b>", parse_mode="html")
+            await msg.edit("❌ <b>YouTube video nahi mila.</b>", parse_mode="HTML")
         return
 
     elif "html" in query:
@@ -420,7 +420,7 @@ async def search_handler(client, message):
             file_path = f"{DOWNLOAD_FOLDER}/result.html"
             with open(file_path, "w") as file:
                 file.write(f"<h1>Search Result for {query}</h1><p><a href='{search_result}'>Click here</a></p>")
-            await msg.edit(f"🌐 <b>Yeh lo tumhara HTML file:</b> <code>{query}</code>", parse_mode="html")
+            await msg.edit(f"🌐 <b>Yeh lo tumhara HTML file:</b> <code>{query}</code>", parse_mode="HTML")
             await message.reply_document(file_path)
             return
 
@@ -430,7 +430,7 @@ async def search_handler(client, message):
             file_path = f"{DOWNLOAD_FOLDER}/result.txt"
             with open(file_path, "w") as file:
                 file.write(f"Search Result for {query}: {search_result}")
-            await msg.edit(f"📝 <b>Yeh lo tumhara TXT file:</b> <code>{query}</code>", parse_mode="html")
+            await msg.edit(f"📝 <b>Yeh lo tumhara TXT file:</b> <code>{query}</code>", parse_mode="HTML")
             await message.reply_document(file_path)
             return
 
@@ -439,7 +439,7 @@ async def search_handler(client, message):
         await msg.edit(
             f"🔍 <b>Google Search Results:</b>\n\n"
             f"🌐 <a href='{search_url}'>Click here to view results</a>",
-            parse_mode="html",
+            parse_mode="HTML",
             disable_web_page_preview=True
         )
 
