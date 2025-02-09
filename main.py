@@ -1994,7 +1994,7 @@ async def moni_handler(client: Client, m: Message):
             elif "bitchute.com" in url:
                 cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
 
-            elif "twitter.com" in url:
+            elif "x.com" in url or "twitter.com" in url:
                 cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
 
              # Additional platforms added
