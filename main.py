@@ -1973,6 +1973,9 @@ async def moni_handler(client: Client, m: Message):
 
                 cmd = f'yt-dlp -o "{name}.mp4" --add-header "User-Agent: {user_agent}" --add-header "Referer: {referer}" --add-header "Cookie: {cookies}" "{url}"'
 
+            elif "m4uplay.com" in url:
+                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
+    
             elif "gofile.io" in url:
                 cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
   
