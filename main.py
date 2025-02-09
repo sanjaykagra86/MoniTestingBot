@@ -377,7 +377,7 @@ async def search_handler(client, message):
         await message.reply_text("❌ **Please enter a search query!**\n\nExample: `/search India latest news`", parse_mode="markdown")
         return
 
-    msg = await message.reply_text("⏳ **Searching...**", parse_mode="markdown")
+    msg = await message.reply_text("⏳ **Searching...**", parse_mode="markdown2")
 
     if "news" in query or "latest" in query or "आज की खबर" in query:
         news = await get_latest_news()
@@ -439,7 +439,7 @@ async def search_handler(client, message):
         await msg.edit(
             f"🔍 **Google Search Results:**\n\n"
             f"🌐 [Click here to view results]({search_url})",
-            parse_mode="markdown",
+            parse_mode="markdown2",
             disable_web_page_preview=True
         )
 
