@@ -327,6 +327,130 @@ async def webscrape(client, message: Message):
         await message.reply_text("✅ **Scraping Complete!** 📜 Check your file for all extracted links.")
 
 
+#========Search===========
+
+
+DOWNLOAD_FOLDER = "downloads"
+os.makedirs(DOWNLOAD_FOLDER, exist_ok=True)
+
+def google_search(query, filetype=""):
+    """Google se best results nikalta hai (PDF, image, video ya normal search)."""
+    search_url = f"https://www.google.com/search?q={query}+filetype:{filetype}&hl=en&as_qdr=d"
+    headers = {"User-Agent": "Mozilla/5.0"}
+    
+    response = requests.get(search_url, headers=headers)
+    if response.status_code != 200:
+        return None
+
+    soup = BeautifulSoup(response.text, "html.parser")
+    for link in soup.find_all("a", href=True):
+        href = link["href"]
+        if filetype in href or "http" in href:
+            return href.split("&")[0].replace("/url?q=", "")
+    return None
+
+def get_latest_news():
+    """Google News se latest headlines fetch karega."""
+    url = "https://news.google.com/rss?hl=hi&gl=IN&ceid=IN:hi"
+    response = requests.get(url)
+    if response.status_code != 200:
+        return None
+
+    soup = BeautifulSoup(response.content, "xml")
+    news_items = soup.find_all("item")[:5]
+
+    news_list = []
+    for item in news_items:
+        title = item.title.text
+        link = item.link.text
+        news_list.append(f"📰 <b>{title}</b>\n🔗 <a href='{link}'>Read More</a>")
+
+    return "\n\n".join(news_list)
+
+def get_wikipedia_summary(query):
+    """Wikipedia se summary fetch karega."""
+    try:
+        summary = wikipedia.summary(query, sentences=3)
+        return f"📖 <b>Wikipedia Result:</b>\n\n{summary}\n\n🔗 <a href='https://en.wikipedia.org/wiki/{query.replace(' ', '_')}'>Read More</a>"
+    except:
+        return "❌ <b>Wikipedia pe koi result nahi mila.</b>"
+
+@bot.on_message(filters.command("search"))
+def search_handler(client, message):
+    query = " ".join(message.command[1:]).lower()
+
+    if not query:
+        message.reply_text("❌ <b>Please enter a search query!</b>\n\nExample: <code>/search India latest news</code>", parse_mode="html")
+        return
+
+    msg = message.reply_text("⏳ <b>Searching...</b>", parse_mode="html")
+
+    if "news" in query or "latest" in query or "आज की खबर" in query:
+        news = get_latest_news()
+        if news:
+            msg.edit(f"🗞 <b>Aaj ki Taza Khabar:</b>\n\n{news}", parse_mode="html", disable_web_page_preview=True)
+        else:
+            msg.edit("❌ <b>News fetch nahi ho payi. Try again.</b>", parse_mode="html")
+        return
+
+    if "pdf" in query or "book" in query or "download" in query:
+        file_url = google_search(query, "pdf")
+        if file_url:
+            msg.edit(f"📄 <b>Yeh lo tumhara PDF:</b> <code>{query}</code>", parse_mode="html")
+            message.reply_document(file_url)
+            return
+
+    elif "image" in query or "photo" in query or "pic" in query:
+        file_url = google_search(query, "jpg") or google_search(query, "png")
+        if file_url:
+            msg.edit(f"🖼 <b>Yeh lo tumhari image:</b> <code>{query}</code>", parse_mode="html")
+            message.reply_photo(file_url)
+            return
+
+    elif "wikipedia" in query or "wiki" in query:
+        wiki_result = get_wikipedia_summary(query.replace("wikipedia", "").strip())
+        msg.edit(wiki_result, parse_mode="html", disable_web_page_preview=True)
+        return
+
+    elif "youtube" in query or "video" in query:
+        video_url = google_search(query, "site:youtube.com")
+        if video_url:
+            msg.edit(f"🎥 <b>YouTube Video Found:</b>\n🔗 <a href='{video_url}'>Watch Here</a>", parse_mode="html", disable_web_page_preview=True)
+        else:
+            msg.edit("❌ <b>YouTube video nahi mila.</b>", parse_mode="html")
+        return
+
+    elif "html" in query:
+        search_result = google_search(query)
+        if search_result:
+            file_path = f"{DOWNLOAD_FOLDER}/result.html"
+            with open(file_path, "w") as file:
+                file.write(f"<h1>Search Result for {query}</h1><p><a href='{search_result}'>Click here</a></p>")
+            msg.edit(f"🌐 <b>Yeh lo tumhara HTML file:</b> <code>{query}</code>", parse_mode="html")
+            message.reply_document(file_path)
+            return
+
+    elif "txt" in query:
+        search_result = google_search(query)
+        if search_result:
+            file_path = f"{DOWNLOAD_FOLDER}/result.txt"
+            with open(file_path, "w") as file:
+                file.write(f"Search Result for {query}: {search_result}")
+            msg.edit(f"📝 <b>Yeh lo tumhara TXT file:</b> <code>{query}</code>", parse_mode="html")
+            message.reply_document(file_path)
+            return
+
+    else:
+        search_url = f"https://www.google.com/search?q={query.replace(' ', '+')}"
+        msg.edit(
+            f"🔍 <b>Google Search Results:</b>\n\n"
+            f"🌐 <a href='{search_url}'>Click here to view results</a>",
+            parse_mode="html",
+            disable_web_page_preview=True
+        )
+
+
+
 #==========J2T========
 
 
