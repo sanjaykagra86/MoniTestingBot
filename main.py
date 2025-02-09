@@ -16,6 +16,7 @@ import logging
 import string
 import wget
 import youtube_dl
+import wikipedia
 
 from pytube import Playlist
 from yt_dlp import YoutubeDL
@@ -32,6 +33,11 @@ from core import *
 from urllib.parse import urlparse, parse_qs
 from bs4 import BeautifulSoup
 
+from playwright.async_api import async_playwright
+from selenium import webdriver
+from selenium.webdriver.chrome.service import Service
+from webdriver_manager.chrome import ChromeDriverManager
+import undetected_chromedriver as uc
 from pyrogram import Client, filters
 from pyrogram.types import Message
 from pyrogram.errors import FloodWait
@@ -229,18 +235,6 @@ async def add_channel(client, message: Message):
 #==========Webscrape============
 
 
-
-import asyncio
-import os
-from bs4 import BeautifulSoup
-from playwright.async_api import async_playwright
-from selenium import webdriver
-from selenium.webdriver.chrome.service import Service
-from webdriver_manager.chrome import ChromeDriverManager
-import undetected_chromedriver as uc
-from pyrogram import Client, filters
-from pyrogram.types import Message
-
 # 📌 Subscription Check
 def read_subscription_data():
     return [("123456789", "Premium")]  # Replace with actual user data
@@ -333,8 +327,8 @@ async def webscrape(client, message: Message):
 DOWNLOAD_FOLDER = "downloads"
 os.makedirs(DOWNLOAD_FOLDER, exist_ok=True)
 
-def google_search(query, filetype=""):
-    """Google se best results nikalta hai (PDF, image, video ya normal search)."""
+async def google_search(query, filetype=""):
+    """Google se best results nikalta hai."""
     search_url = f"https://www.google.com/search?q={query}+filetype:{filetype}&hl=en&as_qdr=d"
     headers = {"User-Agent": "Mozilla/5.0"}
     
@@ -349,7 +343,7 @@ def google_search(query, filetype=""):
             return href.split("&")[0].replace("/url?q=", "")
     return None
 
-def get_latest_news():
+async def get_latest_news():
     """Google News se latest headlines fetch karega."""
     url = "https://news.google.com/rss?hl=hi&gl=IN&ceid=IN:hi"
     response = requests.get(url)
@@ -367,7 +361,7 @@ def get_latest_news():
 
     return "\n\n".join(news_list)
 
-def get_wikipedia_summary(query):
+async def get_wikipedia_summary(query):
     """Wikipedia se summary fetch karega."""
     try:
         summary = wikipedia.summary(query, sentences=3)
@@ -376,73 +370,73 @@ def get_wikipedia_summary(query):
         return "❌ <b>Wikipedia pe koi result nahi mila.</b>"
 
 @bot.on_message(filters.command("search"))
-def search_handler(client, message):
+async def search_handler(client, message):
     query = " ".join(message.command[1:]).lower()
 
     if not query:
-        message.reply_text("❌ <b>Please enter a search query!</b>\n\nExample: <code>/search India latest news</code>", parse_mode="html")
+        await message.reply_text("❌ <b>Please enter a search query!</b>\n\nExample: <code>/search India latest news</code>", parse_mode="html")
         return
 
-    msg = message.reply_text("⏳ <b>Searching...</b>", parse_mode="html")
+    msg = await message.reply_text("⏳ <b>Searching...</b>", parse_mode="html")
 
     if "news" in query or "latest" in query or "आज की खबर" in query:
-        news = get_latest_news()
+        news = await get_latest_news()
         if news:
-            msg.edit(f"🗞 <b>Aaj ki Taza Khabar:</b>\n\n{news}", parse_mode="html", disable_web_page_preview=True)
+            await msg.edit(f"🗞 <b>Aaj ki Taza Khabar:</b>\n\n{news}", parse_mode="html", disable_web_page_preview=True)
         else:
-            msg.edit("❌ <b>News fetch nahi ho payi. Try again.</b>", parse_mode="html")
+            await msg.edit("❌ <b>News fetch nahi ho payi. Try again.</b>", parse_mode="html")
         return
 
     if "pdf" in query or "book" in query or "download" in query:
-        file_url = google_search(query, "pdf")
+        file_url = await google_search(query, "pdf")
         if file_url:
-            msg.edit(f"📄 <b>Yeh lo tumhara PDF:</b> <code>{query}</code>", parse_mode="html")
-            message.reply_document(file_url)
+            await msg.edit(f"📄 <b>Yeh lo tumhara PDF:</b> <code>{query}</code>", parse_mode="html")
+            await message.reply_document(file_url)
             return
 
     elif "image" in query or "photo" in query or "pic" in query:
-        file_url = google_search(query, "jpg") or google_search(query, "png")
+        file_url = await google_search(query, "jpg") or await google_search(query, "png")
         if file_url:
-            msg.edit(f"🖼 <b>Yeh lo tumhari image:</b> <code>{query}</code>", parse_mode="html")
-            message.reply_photo(file_url)
+            await msg.edit(f"🖼 <b>Yeh lo tumhari image:</b> <code>{query}</code>", parse_mode="html")
+            await message.reply_photo(file_url)
             return
 
     elif "wikipedia" in query or "wiki" in query:
-        wiki_result = get_wikipedia_summary(query.replace("wikipedia", "").strip())
-        msg.edit(wiki_result, parse_mode="html", disable_web_page_preview=True)
+        wiki_result = await get_wikipedia_summary(query.replace("wikipedia", "").strip())
+        await msg.edit(wiki_result, parse_mode="html", disable_web_page_preview=True)
         return
 
     elif "youtube" in query or "video" in query:
-        video_url = google_search(query, "site:youtube.com")
+        video_url = await google_search(query, "site:youtube.com")
         if video_url:
-            msg.edit(f"🎥 <b>YouTube Video Found:</b>\n🔗 <a href='{video_url}'>Watch Here</a>", parse_mode="html", disable_web_page_preview=True)
+            await msg.edit(f"🎥 <b>YouTube Video Found:</b>\n🔗 <a href='{video_url}'>Watch Here</a>", parse_mode="html", disable_web_page_preview=True)
         else:
-            msg.edit("❌ <b>YouTube video nahi mila.</b>", parse_mode="html")
+            await msg.edit("❌ <b>YouTube video nahi mila.</b>", parse_mode="html")
         return
 
     elif "html" in query:
-        search_result = google_search(query)
+        search_result = await google_search(query)
         if search_result:
             file_path = f"{DOWNLOAD_FOLDER}/result.html"
             with open(file_path, "w") as file:
                 file.write(f"<h1>Search Result for {query}</h1><p><a href='{search_result}'>Click here</a></p>")
-            msg.edit(f"🌐 <b>Yeh lo tumhara HTML file:</b> <code>{query}</code>", parse_mode="html")
-            message.reply_document(file_path)
+            await msg.edit(f"🌐 <b>Yeh lo tumhara HTML file:</b> <code>{query}</code>", parse_mode="html")
+            await message.reply_document(file_path)
             return
 
     elif "txt" in query:
-        search_result = google_search(query)
+        search_result = await google_search(query)
         if search_result:
             file_path = f"{DOWNLOAD_FOLDER}/result.txt"
             with open(file_path, "w") as file:
                 file.write(f"Search Result for {query}: {search_result}")
-            msg.edit(f"📝 <b>Yeh lo tumhara TXT file:</b> <code>{query}</code>", parse_mode="html")
-            message.reply_document(file_path)
+            await msg.edit(f"📝 <b>Yeh lo tumhara TXT file:</b> <code>{query}</code>", parse_mode="html")
+            await message.reply_document(file_path)
             return
 
     else:
         search_url = f"https://www.google.com/search?q={query.replace(' ', '+')}"
-        msg.edit(
+        await msg.edit(
             f"🔍 <b>Google Search Results:</b>\n\n"
             f"🌐 <a href='{search_url}'>Click here to view results</a>",
             parse_mode="html",
