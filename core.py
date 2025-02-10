@@ -21,38 +21,6 @@ import random
 import os
 
 
-
-# Song Queue
-queue = {}
-
-# Function to Search YouTube Video from Song Name
-async def search_youtube(query):
-    search_url = f"https://www.youtube.com/results?search_query={query.replace(' ', '+')}"
-    async with aiohttp.ClientSession() as session:
-        async with session.get(search_url) as resp:
-            page = await resp.text()
-
-    video_ids = list(set([x.split('=')[1] for x in page.split('"url":"/watch?v=') if '"' in x]))
-    return f"https://www.youtube.com/watch?v={video_ids[0]}" if video_ids else None
-
-# Function to Download YouTube Audio & Fetch Metadata
-def download_audio(url):
-    ydl_opts = {
-        "format": "bestaudio/best",
-        "extractaudio": True,
-        "outtmpl": "downloads/audio.%(ext)s",
-    }
-    with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-        info = ydl.extract_info(url, download=True)
-        return {
-            "path": f"downloads/audio.{info['ext']}",
-            "title": info.get("title", "Unknown Title"),
-            "thumbnail": info.get("thumbnail", None),
-            "duration": info.get("duration", "Unknown Duration"),
-            "url": url
-        }
-
-
 def duration(filename):
     result = subprocess.run(["ffprobe", "-v", "error", "-show_entries",
                              "format=duration", "-of",
