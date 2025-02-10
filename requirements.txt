@@ -52,3 +52,4 @@ undetected-chromedriver
 webdriver-manager
 wikipedia-api
 wikipedia
+pytgcalls
