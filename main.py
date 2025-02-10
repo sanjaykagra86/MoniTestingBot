@@ -446,8 +446,8 @@ async def json_to_txt(client, message: Message):
 
 from pytgcalls import PyTgCalls, StreamType
 from pytgcalls.types.input_stream import InputAudioStream
-from helpers import download_audio, search_youtube, queue
-from buttons import music_buttons
+from core import download_audio, search_youtube, queue
+from core import music_buttons
 
 
 @bot.on_message(filters.command("play"))
