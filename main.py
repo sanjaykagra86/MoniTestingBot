@@ -23,7 +23,7 @@ from yt_dlp import YoutubeDL
 import yt_dlp as youtube_dl
 import core as helper
 from utils import progress_bar
-from vars import API_ID, API_HASH, BOT_TOKEN
+from vars import API_ID, API_HASH, BOT_TOKEN, SESSION_NAME
 from aiohttp import ClientSession
 from pyromod import listen
 from subprocess import getstatusoutput
@@ -438,6 +438,97 @@ async def json_to_txt(client, message: Message):
     except Exception as e:
         await status_message.edit(f"❌ **Error:** {str(e)}")
 
+
+
+#========Music=========
+
+
+
+from pytgcalls import PyTgCalls, StreamType
+from pytgcalls.types.input_stream import InputAudioStream
+from helpers import download_audio, search_youtube, queue
+from buttons import music_buttons
+
+
+@bot.on_message(filters.command("play"))
+async def play(client, message):
+    chat_id = message.chat.id
+    if len(message.command) < 2:
+        return await message.reply("❌ **Provide a YouTube link or song name.**")
+
+    query = " ".join(message.command[1:])
+    
+    if "youtube.com" in query or "youtu.be" in query:
+        url = query
+    else:
+        await message.reply(f"🔎 **Searching for:** {query}")
+        url = await search_youtube(query)
+        if not url:
+            return await message.reply("❌ **No results found!**")
+
+    await message.reply("⏳ **Downloading audio...**")
+    data = download_audio(url)
+
+    if chat_id not in queue:
+        queue[chat_id] = []
+
+    queue[chat_id].append(data)
+
+    if len(queue[chat_id]) == 1:
+        await play_next(client, chat_id)
+
+async def play_next(client, chat_id):
+    if not queue[chat_id]:
+        return await call_py.leave_group_call(chat_id)
+
+    song = queue[chat_id][0]
+    await call_py.join_group_call(chat_id, InputAudioStream(song["path"]), stream_type=StreamType().local_stream)
+
+    caption_text = f"🎶 **Now Playing:** {song['title']}\n⏳ **Duration:** {song['duration']} sec"
+    if song["thumbnail"]:
+        await client.send_photo(chat_id, photo=song["thumbnail"], caption=caption_text, reply_markup=music_buttons())
+    else:
+        await client.send_message(chat_id, caption_text, reply_markup=music_buttons())
+
+@bot.on_callback_query()
+async def button_callbacks(client, query):
+    chat_id = query.message.chat.id
+
+    if query.data == "pause":
+        await call_py.pause_stream(chat_id)
+        await query.answer("⏸ **Music Paused**")
+
+    elif query.data == "resume":
+        await call_py.resume_stream(chat_id)
+        await query.answer("▶ **Music Resumed**")
+
+    elif query.data == "skip":
+        if queue[chat_id]:
+            queue[chat_id].pop(0)
+        await play_next(client, chat_id)
+        await query.answer("⏭ **Skipped to Next Song**")
+
+    elif query.data == "stop":
+        queue[chat_id] = []
+        await call_py.leave_group_call(chat_id)
+        await query.message.reply("🛑 **Music Stopped!**")
+        await query.answer()
+
+    elif query.data == "loop":
+        queue[chat_id].insert(0, queue[chat_id][0])  # Repeat Current Song
+        await query.answer("🔄 **Loop Enabled**")
+
+    elif query.data == "vol_up":
+        await query.message.reply("🔊 **Volume Up feature coming soon!**")
+        await query.answer()
+
+    elif query.data == "vol_down":
+        await query.message.reply("🔉 **Volume Down feature coming soon!**")
+        await query.answer()
+
+    elif query.data == "playlist":
+        await query.message.reply("➕ **Added to Playlist (Feature Coming Soon)**")
+        await query.answer()
 
 
 #============t2t==========
