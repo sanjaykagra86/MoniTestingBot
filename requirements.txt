@@ -39,7 +39,6 @@ pycurl
 bs4
 pytube
 wget
-moviepy
 speechrecognition
 opencv-python
 reportlab
