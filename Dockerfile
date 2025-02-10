@@ -13,7 +13,7 @@ WORKDIR /app/
 
 # Install Python dependencies
 RUN pip3 install --no-cache-dir -r requirements.txt \
-    && pip3 install --no-cache-dir pytube yt-dlp selenium cloudscraper moviepy
+    && pip3 install --no-cache-dir pytube yt-dlp selenium cloudscraper
 
 # Set environment variable for cookies file path
 ENV COOKIES_FILE_PATH="/app/youtube_cookies.txt"
