@@ -1315,6 +1315,93 @@ async def process_combined_notes(client, message):
             shutil.rmtree(frames_folder)
 
 
+#==========txt-to-html=======
+
+
+from flask import Flask, render_template, request, send_file, url_for
+import sqlite3
+
+
+# Flask App & Bot Configuration
+app = Flask(__name__)
+
+UPLOAD_FOLDER = "uploads"
+OUTPUT_FOLDER = "converted"
+DB_FILE = "data.db"
+
+# Ensure required directories exist
+os.makedirs(UPLOAD_FOLDER, exist_ok=True)
+os.makedirs(OUTPUT_FOLDER, exist_ok=True)
+
+
+# Database Connection
+def get_db_connection():
+    conn = sqlite3.connect(DB_FILE)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+# Home Page - Display Subjects
+@app.route('/')
+def index():
+    conn = get_db_connection()
+    subjects = conn.execute("SELECT * FROM subjects").fetchall()
+    conn.close()
+    return render_template('index.html', subjects=subjects)
+
+# Serve Converted HTML Files
+@app.route('/converted/<filename>')
+def download_html(filename):
+    file_path = os.path.join(OUTPUT_FOLDER, filename)
+    return send_file(file_path) if os.path.exists(file_path) else "File Not Found", 404
+
+# Telegram Bot - TXT to HTML Conversion Command
+@bot.on_message(filters.command('t2h'))
+async def txt_to_html(client, message: Message):
+    user_id = str(message.from_user.id)
+    
+    # Check if the user is a premium member
+    subscription_data = read_subscription_data()
+    if not any(user[0] == user_id for user in subscription_data):
+        await message.reply_text("🚫 **You are not a premium user.**")
+        return
+
+    # Ensure user replied with a valid TXT file
+    if not message.reply_to_message or not message.reply_to_message.document:
+        await message.reply_text("📂 **Please reply to a TXT file to convert it to HTML.**")
+        return
+
+    txt_file = message.reply_to_message.document
+    if not txt_file.file_name.endswith('.txt'):
+        await message.reply_text("⚠️ **Please upload a valid .txt file.**")
+        return
+
+    # Download the file
+    txt_path = os.path.join(UPLOAD_FOLDER, txt_file.file_name)
+    await client.download_media(txt_file, file_name=txt_path)
+
+    # Convert TXT to HTML (Keep the same filename)
+    html_filename = txt_file.file_name.replace('.txt', '.html')
+    html_path = os.path.join(OUTPUT_FOLDER, html_filename)
+
+    with open(txt_path, 'r', encoding='utf-8') as txt_file:
+        content = txt_file.read()
+
+    with open(html_path, 'w', encoding='utf-8') as html_file:
+        html_file.write(f"<html>\n<head>\n<title>{html_filename}</title>\n</head>\n<body>\n<pre>{content}</pre>\n</body>\n</html>")
+
+    # Generate HTML download link
+    file_url = url_for('download_html', filename=html_filename, _external=True)
+    await message.reply_text(f"✅ **Your HTML file is ready!**\n[Click here to view/download]({file_url})")
+
+    # Cleanup: Remove TXT file after conversion
+    os.remove(txt_path)
+
+# Run Flask App & Start Bot
+if __name__ == '__main__':
+    bot.start()
+    app.run(debug=True)
+
+
 #===========Start============
 
 
