@@ -49,4 +49,3 @@ selenium
 playwright
 undetected-chromedriver
 webdriver-manager
-sqlite3
