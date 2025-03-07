@@ -1319,7 +1319,6 @@ async def process_combined_notes(client, message):
 
 
 from flask import Flask, render_template, request, send_file, url_for
-import sqlite3
 
 
 # Flask App & Bot Configuration
