@@ -1321,9 +1321,6 @@ async def process_combined_notes(client, message):
 from flask import Flask, render_template, request, send_file, url_for
 
 
-# Flask App & Bot Configuration
-app = Flask(__name__)
-
 UPLOAD_FOLDER = "uploads"
 OUTPUT_FOLDER = "converted"
 DB_FILE = "data.db"
@@ -1394,11 +1391,7 @@ async def txt_to_html(client, message: Message):
 
     # Cleanup: Remove TXT file after conversion
     os.remove(txt_path)
-
-# Run Flask App & Start Bot
-if __name__ == '__main__':
-    bot.start()
-    app.run(debug=True)
+    
 
 
 #===========Start============
