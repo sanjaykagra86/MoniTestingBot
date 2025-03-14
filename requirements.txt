@@ -43,7 +43,7 @@ speechrecognition
 opencv-python
 reportlab
 ffmpeg-python
-fpdf
+fpdf==1.7.2
 PyMuPDF
 selenium
 playwright
