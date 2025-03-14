@@ -49,4 +49,5 @@ selenium
 playwright
 undetected-chromedriver
 webdriver-manager
-pytgcalls==0.0.5
+pytgcalls
+tgcalls
