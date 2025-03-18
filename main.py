@@ -1315,9 +1315,10 @@ async def process_combined_notes(client, message):
 
 
 
-#============wr2t============
+#=========wr2t==========
 
-# Define directories for downloads & uploads
+
+# Define directories
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))  
 DOWNLOAD_DIR = os.path.join(BASE_DIR, "downloads")
 UPLOAD_DIR = os.path.join(BASE_DIR, "uploads")
@@ -1326,20 +1327,26 @@ UPLOAD_DIR = os.path.join(BASE_DIR, "uploads")
 os.makedirs(DOWNLOAD_DIR, exist_ok=True)
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 
-# Function to modify text file
-def modify_text_file(file_path, replacements, insertions, additions):
+# Read premium users from a file
+def read_premium_users():
+    file_path = "premium_users.txt"
+    if os.path.exists(file_path):
+        with open(file_path, "r", encoding="utf-8") as f:
+            return {line.strip() for line in f.readlines()}
+    return set()
+
+# Modify text file content
+def modify_text(file_path, replacements, insertions, additions):
     with open(file_path, "r", encoding="utf-8") as f:
         content = f.read()
 
-    # Replace existing words
-    for old_word, new_word in replacements.items():
-        content = content.replace(old_word, new_word)
+    # Apply modifications
+    for old, new in replacements.items():
+        content = content.replace(old, new)
 
-    # Insert words after existing words
-    for word, insert_word in insertions.items():
-        content = content.replace(word, f"{word} {insert_word}")
+    for word, insert in insertions.items():
+        content = content.replace(word, f"{word} {insert}")
 
-    # Add new sentences at the end
     if additions:
         content += "\n" + "\n".join(additions)
 
@@ -1347,83 +1354,87 @@ def modify_text_file(file_path, replacements, insertions, additions):
     with open(file_path, "w", encoding="utf-8") as f:
         f.write(content)
 
-# Bot command handler
-@bot.on_message(filters.command('wr2t'))
-async def word_replace_to_txt(client, message: Message):
+# Command to modify TXT files
+@bot.on_message(filters.command("wr2t"))
+async def process_txt(client, message: Message):
     user_id = str(message.from_user.id)
-    subscription_data = read_subscription_data()
-
-    # Check if the user is a premium user
-    if not any(user[0] == user_id for user in subscription_data):
-        await message.reply_text("🚫 **You need a premium subscription to use this feature.**")
+    
+    # Premium user check
+    if user_id not in read_premium_users():
+        await message.reply_text("🚫 **Only premium users can use this feature.**")
         return
 
-    # Ensure user replies to a TXT file
-    if not message.reply_to_message or not message.reply_to_message.document:
-        await message.reply_text("📂 **Please reply to a TXT file with your command.**")
+    # Ask user to send a TXT file
+    await message.reply_text("📂 **Please send a TXT file to modify.**")
+    txt_file = await client.listen(message.chat.id, timeout=60)
+
+    # Validate file
+    if not txt_file.document or not txt_file.document.file_name.endswith(".txt"):
+        await message.reply_text("❌ **Invalid file! Please send a valid .txt file.**")
         return
 
-    file = message.reply_to_message.document
-    if not file.file_name.endswith(".txt"):
-        await message.reply_text("❌ **Only TXT files are supported.**")
-        return
+    file = txt_file.document
+    file_name = file.file_name
 
-    # Ask user for modifications
-    instruction = """📝 **Send the modifications in the following format:**
+    # Confirm file upload
+    await message.reply_text(f"✅ **Your file `{file_name}` has been uploaded successfully!**")
 
-🔄 **Replace Words** → `old=new`  
-➕ **Insert After a Word** → `existing+new`  
-📌 **Add New Sentences** → `+New sentence`
+    # Ask for modifications
+    instruction = """📝 **Send modifications in the following format:**
+    
+🔄 Replace: `old=new`  
+➕ Insert After: `word+new_word`  
+📌 Add Sentence: `+New sentence`
 
 🔹 *Example:*
 
     """
-    
+
     await message.reply_text(instruction)
 
-    # Wait for user response
+    # Wait for modifications
     response = await client.listen(message.chat.id, timeout=90)
+
     if not response.text:
-        await message.reply_text("⏳ **No input received. Cancelling process.**")
+        await message.reply_text("⏳ **No modifications received. Cancelling process.**")
         return
 
-    # Process user input
-    replacements = {}
-    insertions = {}
-    additions = []
+    # Parse modifications
+    replacements, insertions, additions = {}, {}, []
 
     for line in response.text.split("\n"):
         if "=" in line:  # Replace words
-            old_word, new_word = line.split("=", 1)
-            replacements[old_word.strip()] = new_word.strip()
+            old, new = line.split("=", 1)
+            replacements[old.strip()] = new.strip()
         elif "+" in line and not line.startswith("+"):  # Insert words
-            word, insert_word = line.split("+", 1)
-            insertions[word.strip()] = insert_word.strip()
-        elif line.startswith("+"):  # Add new sentences
+            word, insert = line.split("+", 1)
+            insertions[word.strip()] = insert.strip()
+        elif line.startswith("+"):  # Add sentences
             additions.append(line[1:].strip())
 
-    # Download the file and retain its original name
-    input_file_path = os.path.join(DOWNLOAD_DIR, file.file_name)
-    output_file_path = os.path.join(UPLOAD_DIR, file.file_name)
+    # Download the file and retain original name
+    input_path = os.path.join(DOWNLOAD_DIR, file_name)
+    output_path = os.path.join(UPLOAD_DIR, file_name)
 
-    file_path = await client.download_media(file, file_name=input_file_path)
+    file_path = await client.download_media(file, file_name=input_path)
 
-    # Modify the text file
-    modify_text_file(file_path, replacements, insertions, additions)
+    # Modify the file
+    modify_text(file_path, replacements, insertions, additions)
 
-    # Move processed file to UPLOAD_DIR
-    os.rename(file_path, output_file_path)
+    # Move processed file to upload directory
+    os.rename(file_path, output_path)
 
-    # Send updated file with the same name
-    await message.reply_document(
-        output_file_path,
-        caption="✅ **Your updated TXT file is ready!** 🎉"
-    )
+    # Confirm modification
+    await message.reply_text("✅ **Your TXT file has been modified successfully! Sending now...**")
 
-    # Clean up
-    os.remove(output_file_path)
+    # Send modified file
+    await message.reply_document(output_path, caption="📂 **Here is your modified TXT file!**")
 
-    
+    # Cleanup
+    os.remove(output_path)
+
+
+
 #===========Start============
 
 
