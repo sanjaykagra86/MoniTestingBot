@@ -137,7 +137,10 @@ image_urls = [
     # Add more image URLs as needed
 ]
 
-#==========/t2h=========
+
+
+#==========/html===========
+
 
 # Function to check premium users
 def read_subscription_data():
@@ -211,17 +214,20 @@ def generate_html_file(txt_file_name, subjects):
     </html>
     """
 
-    html_file_path = f"{txt_file_name}_converted.html"
+    html_file_path = f"converted_{int(time.time())}.html"
     with open(html_file_path, "w", encoding="utf-8") as file:
         file.write(html_content)
 
     return html_file_path
 
 # Telegram Command: /html (TXT to HTML Conversion)
-@bot.on_message(filters.command('html'))
+@bot.on_message(filters.command('html') & filters.text)
 async def txt_to_html(client, message: Message):
     user_id = str(message.from_user.id)
     subscription_data = read_subscription_data()
+
+    # Ensure this command runs exclusively
+    await message.reply_text("🔄 **Checking your request...**")
 
     # Check if user is a premium user
     if not any(user[0] == user_id for user in subscription_data):
@@ -240,9 +246,10 @@ async def txt_to_html(client, message: Message):
     # Notify user about the process
     processing_msg = await message.reply_text("⏳ **Processing your file... Please wait!**")
 
-    # Download the TXT file
+    # Download the TXT file with a unique name
     try:
-        txt_file_path = await message.reply_to_message.download()
+        unique_txt_file_path = f"uploaded_{int(time.time())}.txt"
+        txt_file_path = await message.reply_to_message.download(file_name=unique_txt_file_path)
         txt_file_name = os.path.splitext(os.path.basename(txt_file_path))[0]
     except Exception as e:
         await processing_msg.edit(f"⚠️ **File download failed!**\n`{e}`")
@@ -281,6 +288,7 @@ async def txt_to_html(client, message: Message):
 
     # Edit processing message
     await processing_msg.edit("✅ **Conversion completed successfully!** 🎉")
+
 
 
 #=============/h2t==============
