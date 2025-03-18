@@ -221,7 +221,7 @@ def generate_html_file(txt_file_name, subjects):
     return html_file_path
 
 # Telegram Command: /html (TXT to HTML Conversion)
-@bot.on_message(filters.command('html') & filters.text)
+@bot.on_message(filters.command('html'))
 async def txt_to_html(client, message: Message):
     user_id = str(message.from_user.id)
     subscription_data = read_subscription_data()
