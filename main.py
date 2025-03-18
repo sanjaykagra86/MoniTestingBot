@@ -14,6 +14,7 @@ import datetime
 import ffmpeg
 import logging 
 import string
+import html
 import wget
 import youtube_dl
 
@@ -135,6 +136,172 @@ image_urls = [
     "https://i.ibb.co/KswjCH5/file-6828.jpg",
     # Add more image URLs as needed
 ]
+
+#==========/t2h=========
+
+
+# Function to check premium users (Your subscription method)
+def read_subscription_data():
+    if not os.path.exists("subscriptions.txt"):
+        return []
+    with open("subscriptions.txt", "r") as file:
+        return [line.strip().split() for line in file.readlines()]
+
+# Function to parse TXT file content
+def parse_txt(file_path):
+    subjects = {}
+    current_subject = None
+    current_topic = None
+
+    with open(file_path, "r", encoding="utf-8") as file:
+        for line in file:
+            line = line.strip()
+            if not line:
+                continue
+            if line.startswith("# "):  # Subject
+                current_subject = line[2:].strip()
+                subjects[current_subject] = {}
+            elif line.startswith("## "):  # Topic
+                if current_subject:
+                    current_topic = line[3:].strip()
+                    subjects[current_subject][current_topic] = []
+            else:  # Class name or PDF link
+                if current_subject and current_topic:
+                    subjects[current_subject][current_topic].append(line)
+
+    return subjects
+
+# Function to generate clickable HTML file
+def generate_html(file_name, subjects):
+    html_content = f"""
+    <html>
+    <head>
+        <title>{html.escape(file_name)}</title>
+        <style>
+            body {{
+                font-family: Arial, sans-serif;
+                background-color: #f4f4f4;
+                color: #333;
+                max-width: 800px;
+                margin: auto;
+                padding: 20px;
+                border-radius: 10px;
+                box-shadow: 0px 0px 10px rgba(0, 0, 0, 0.1);
+                background: white;
+            }}
+            h1, h2, h3 {{
+                color: #0056b3;
+            }}
+            ul {{
+                list-style-type: none;
+                padding: 0;
+            }}
+            li {{
+                padding: 8px;
+                background: #e6f7ff;
+                margin: 5px 0;
+                border-radius: 5px;
+                transition: 0.3s;
+            }}
+            li:hover {{
+                background: #cce7ff;
+            }}
+            a {{
+                text-decoration: none;
+                color: #0056b3;
+                font-weight: bold;
+            }}
+            a:hover {{
+                color: #ff6600;
+            }}
+            .container {{
+                padding: 20px;
+            }}
+            .toc {{
+                background: #f1f1f1;
+                padding: 15px;
+                border-radius: 5px;
+                margin-bottom: 20px;
+            }}
+        </style>
+    </head>
+    <body>
+        <h1>{html.escape(file_name)}</h1>
+        <div class="toc">
+            <h2>📌 Table of Contents</h2>
+            <ul>
+    """
+
+    for subject_name in subjects:
+        html_content += f'<li><a href="#{html.escape(subject_name)}">{html.escape(subject_name)}</a></li>'
+
+    html_content += """
+            </ul>
+        </div>
+    """
+
+    for subject_name, topics in subjects.items():
+        html_content += f'<h2 id="{html.escape(subject_name)}">📘 {html.escape(subject_name)}</h2><ul>'
+
+        for topic_name, classes in topics.items():
+            html_content += f'<li><h3>📖 {html.escape(topic_name)}</h3><ul>'
+
+            for class_name in classes:
+                if class_name.startswith("http"):  # PDF Link
+                    html_content += f'<li><a href="{html.escape(class_name)}" target="_blank">📄 PDF Link</a></li>'
+                else:  # Class Name
+                    html_content += f"<li>📂 {html.escape(class_name)}</li>"
+
+            html_content += "</ul></li>"
+
+        html_content += "</ul>"
+
+    html_content += """
+    </body>
+    </html>
+    """
+
+    html_file_path = f"{file_name}.html"
+    with open(html_file_path, "w", encoding="utf-8") as file:
+        file.write(html_content)
+
+    return html_file_path
+
+# Telegram Command: /t2h (TXT to HTML Conversion)
+@bot.on_message(filters.command('t2h'))
+async def txt_to_html(client, message: Message):
+    user_id = str(message.from_user.id)
+    subscription_data = read_subscription_data()
+
+    # Check if user is a premium user
+    if not any(user[0] == user_id for user in subscription_data):
+        await message.reply_text(
+            "🚫 **You are not a premium user.**\n\n"
+            "🔑 To access this feature, please subscribe to premium."
+        )
+        return
+
+    # Ensure the message has a TXT file attached
+    if not message.reply_to_message or not message.reply_to_message.document:
+        await message.reply_text("❌ **Please reply to a valid TXT file!**")
+        return
+
+    # Download the TXT file
+    file_path = await message.reply_to_message.download()
+    file_name = os.path.splitext(os.path.basename(file_path))[0]
+
+    # Parse the TXT file and generate HTML
+    subjects = parse_txt(file_path)
+    html_file_path = generate_html(file_name, subjects)
+
+    # Send the HTML file back to the user
+    await message.reply_document(html_file_path, caption="✅ **Your clickable HTML file is ready!**")
+
+    # Clean up files
+    os.remove(file_path)
+    os.remove(html_file_path)
+
+# Run the bot
 
 #=============/h2t==============
 
