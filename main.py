@@ -140,11 +140,11 @@ image_urls = [
 #==========/t2h=========
 
 
-# Function to check premium users (Your subscription method)
+# Function to check premium users
 def read_subscription_data():
     if not os.path.exists("subscriptions.txt"):
         return []
-    with open("subscriptions.txt", "r") as file:
+    with open("subscriptions.txt", "r", encoding="utf-8") as file:
         return [line.strip().split() for line in file.readlines()]
 
 # Function to parse TXT file content
@@ -153,21 +153,26 @@ def parse_txt(file_path):
     current_subject = None
     current_topic = None
 
-    with open(file_path, "r", encoding="utf-8") as file:
-        for line in file:
-            line = line.strip()
-            if not line:
-                continue
-            if line.startswith("# "):  # Subject
-                current_subject = line[2:].strip()
-                subjects[current_subject] = {}
-            elif line.startswith("## "):  # Topic
-                if current_subject:
-                    current_topic = line[3:].strip()
-                    subjects[current_subject][current_topic] = []
-            else:  # Class name or PDF link
-                if current_subject and current_topic:
-                    subjects[current_subject][current_topic].append(line)
+    try:
+        with open(file_path, "r", encoding="utf-8") as file:
+            for line in file:
+                line = line.strip()
+                if not line:
+                    continue
+                if re.match(r"^#\s", line):  # Subject
+                    current_subject = line[2:].strip()
+                    subjects[current_subject] = {}
+                elif re.match(r"^##\s", line):  # Topic
+                    if current_subject:
+                        current_topic = line[3:].strip()
+                        subjects[current_subject][current_topic] = []
+                else:  # Class name, marks, or PDF link
+                    if current_subject and current_topic:
+                        subjects[current_subject][current_topic].append(line)
+
+    except Exception as e:
+        print(f"Error parsing TXT file: {e}")
+        return {}
 
     return subjects
 
@@ -182,7 +187,7 @@ def generate_html(file_name, subjects):
                 font-family: Arial, sans-serif;
                 background-color: #f4f4f4;
                 color: #333;
-                max-width: 800px;
+                max-width: 900px;
                 margin: auto;
                 padding: 20px;
                 border-radius: 10px;
@@ -197,11 +202,12 @@ def generate_html(file_name, subjects):
                 padding: 0;
             }}
             li {{
-                padding: 8px;
+                padding: 10px;
                 background: #e6f7ff;
                 margin: 5px 0;
                 border-radius: 5px;
                 transition: 0.3s;
+                font-size: 16px;
             }}
             li:hover {{
                 background: #cce7ff;
@@ -214,9 +220,6 @@ def generate_html(file_name, subjects):
             a:hover {{
                 color: #ff6600;
             }}
-            .container {{
-                padding: 20px;
-            }}
             .toc {{
                 background: #f1f1f1;
                 padding: 15px;
@@ -226,7 +229,7 @@ def generate_html(file_name, subjects):
         </style>
     </head>
     <body>
-        <h1>{html.escape(file_name)}</h1>
+        <h1>📚 {html.escape(file_name)}</h1>
         <div class="toc">
             <h2>📌 Table of Contents</h2>
             <ul>
@@ -247,8 +250,11 @@ def generate_html(file_name, subjects):
             html_content += f'<li><h3>📖 {html.escape(topic_name)}</h3><ul>'
 
             for class_name in classes:
-                if class_name.startswith("http"):  # PDF Link
-                    html_content += f'<li><a href="{html.escape(class_name)}" target="_blank">📄 PDF Link</a></li>'
+                if class_name.startswith("http"):  # PDF/Video Link
+                    file_type = "📄 PDF" if class_name.endswith(".pdf") else "▶ Video"
+                    html_content += f'<li><a href="{html.escape(class_name)}" target="_blank">{file_type} Link</a></li>'
+                elif re.match(r".*\d+\s*marks", class_name, re.IGNORECASE):  # Marks
+                    html_content += f"<li>🏆 {html.escape(class_name)}</li>"
                 else:  # Class Name
                     html_content += f"<li>📂 {html.escape(class_name)}</li>"
 
@@ -283,7 +289,7 @@ async def txt_to_html(client, message: Message):
 
     # Ensure the message has a TXT file attached
     if not message.reply_to_message or not message.reply_to_message.document:
-        await message.reply_text("❌ **Please reply to a valid TXT file!**")
+        await message.reply_text("📂 **Please reply to a TXT file to convert it into an HTML file!**")
         return
 
     # Download the TXT file
@@ -292,16 +298,25 @@ async def txt_to_html(client, message: Message):
 
     # Parse the TXT file and generate HTML
     subjects = parse_txt(file_path)
+
+    # Check if parsing was successful
+    if not subjects:
+        await message.reply_text("⚠️ **Invalid TXT format! Please check the file structure.**")
+        os.remove(file_path)
+        return
+
     html_file_path = generate_html(file_name, subjects)
 
     # Send the HTML file back to the user
     await message.reply_document(html_file_path, caption="✅ **Your clickable HTML file is ready!**")
 
-    # Clean up files
-    os.remove(file_path)
-    os.remove(html_file_path)
+    # Clean up files safely
+    try:
+        os.remove(file_path)
+        os.remove(html_file_path)
+    except Exception as e:
+        print(f"File deletion error: {e}")
 
-# Run the bot
 
 #=============/h2t==============
 
