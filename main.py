@@ -139,7 +139,6 @@ image_urls = [
 
 #==========/t2h=========
 
-
 # Function to check premium users
 def read_subscription_data():
     if not os.path.exists("subscriptions.txt"):
