@@ -147,18 +147,6 @@ OUTPUT_DIR = "outputs"
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 os.makedirs(OUTPUT_DIR, exist_ok=True)
 
-# ✅ Function to Read Premium Users
-def read_subscription_data():
-    if not os.path.exists("subscriptions.txt"):
-        return []
-    with open("subscriptions.txt", "r", encoding="utf-8") as file:
-        return [line.strip().split() for line in file.readlines()]
-
-# ✅ Check if User is Premium
-def is_premium_user(user_id):
-    subscription_data = read_subscription_data()
-    return any(user[0] == user_id for user in subscription_data)
-
 # ✅ Extract Title from Link
 def extract_title_from_link(link):
     title = re.sub(r"https?://\S+/", "", link).replace("-", " ").replace("_", " ").split("/")[-1]
@@ -289,13 +277,16 @@ def generate_html(file_name, subjects):
     return html_file_path
 
 # ✅ Handle TXT to HTML Conversion
-@bot.on_message(filters.command("t2h") & filters.reply)
+@bot.on_message(filters.command("t2h"))
 async def txt_to_html_command(client: Client, message: Message):
     user_id = str(message.from_user.id)
+    subscription_data = read_subscription_data()
 
-    # ✅ Check Premium User
-    if not is_premium_user(user_id):
-        await message.reply_text("🚫 **You are not a premium user.**")
+    # Check if user is a premium user
+    if not any(user[0] == user_id for user in subscription_data):
+        await message.reply_text(
+            "🚫 **You are not a premium user.**\n\n"           
+        )
         return
 
     if not message.reply_to_message or not message.reply_to_message.document:
