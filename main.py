@@ -165,6 +165,11 @@ def classify_subject(subject_name):
         return "Static GK"
     return "Other"
 
+# Function to extract titles from links
+def extract_title_from_link(link):
+    title = re.sub(r"https?://\S+/", "", link).replace("-", " ").replace("_", " ").split("/")[-1]
+    return title.split(".")[0]  # Remove file extensions
+
 # Function to parse TXT file and extract subjects, topics, and links
 def parse_txt(file_path):
     subjects = {}
@@ -191,7 +196,8 @@ def parse_txt(file_path):
                     current_subject = classified_subject
 
                 elif "http" in line and current_subject and current_topic:
-                    subjects[current_subject][current_topic].append(line)
+                    title = extract_title_from_link(line)
+                    subjects[current_subject][current_topic].append((line, title))
 
     except Exception as e:
         print(f"Error processing TXT file: {e}")
@@ -289,9 +295,9 @@ def generate_html(file_name, subjects):
         html_content += f'<h2 id="{html.escape(subject_name)}">📖 {html.escape(subject_name)}</h2>'
         for topic_name, links in topics.items():
             html_content += f'<h3>📌 {html.escape(topic_name)}</h3><ul>'
-            for link in links:
+            for link, title in links:
                 file_type = "📄 PDF" if ".pdf" in link else "▶ Video"
-                html_content += f'<li><a href="{html.escape(link)}" target="_blank">{file_type} - {html.escape(topic_name)}</a></li>'
+                html_content += f'<li><a href="{html.escape(link)}" target="_blank">{file_type}: {html.escape(title)}</a></li>'
             html_content += "</ul>"
 
     html_content += """
@@ -312,27 +318,32 @@ async def txt_to_html(client, message: Message):
     subscription_data = read_subscription_data()
 
     if not any(user[0] == user_id for user in subscription_data):
-        await message.reply_text(
-            "🚫 **You are not a premium user.**\n\n"
-            "🔑 To access this feature, please subscribe to premium."
-        )
+        await message.reply_text("🚫 **You are not a premium user.**")
         return
 
     if not message.reply_to_message or not message.reply_to_message.document:
         await message.reply_text("📂 **Please reply to a TXT file to convert it into an HTML file!**")
         return
 
+    status_msg = await message.reply_text("📂 TXT uploaded successfully!")
+
     file_path = await message.reply_to_message.download()
     file_name = os.path.splitext(os.path.basename(file_path))[0]
 
+    await status_msg.edit("⏳ Processing TXT to HTML...")
+
     subjects = parse_txt(file_path)
     if not subjects:
-        await message.reply_text("⚠️ **Invalid TXT format! Please check the file structure.**")
+        await status_msg.edit("⚠️ Invalid TXT format! Please check the file.")
         os.remove(file_path)
         return
 
     html_file_path = generate_html(file_name, subjects)
-    await message.reply_document(html_file_path, caption="✅ **Your colorful HTML file is ready!**")
+
+    await status_msg.edit("✅ HTML successfully converted!")
+    await status_msg.edit("📤 Sending to you...")
+
+    await message.reply_document(html_file_path, caption="🎉 Here is your HTML file by Moni🩷")
 
     try:
         os.remove(file_path)
