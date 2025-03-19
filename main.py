@@ -278,7 +278,7 @@ def generate_html(file_name, subjects):
 
 # ✅ Handle TXT to HTML Conversion
 @bot.on_message(filters.command("t2h"))
-async def txt_to_html_command(client: Client, message: Message):
+async def txt_to_html_command(client: bot, message: Message):
     user_id = str(message.from_user.id)
     subscription_data = read_subscription_data()
 
