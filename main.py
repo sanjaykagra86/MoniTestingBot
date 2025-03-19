@@ -311,7 +311,6 @@ def generate_html(file_name, subjects):
 
     return html_file_path
 
-# Telegram Command: /t2h (TXT to HTML Conversion)
 @bot.on_message(filters.command('t2h'))
 async def txt_to_html(client, message: Message):
     user_id = str(message.from_user.id)
@@ -321,13 +320,21 @@ async def txt_to_html(client, message: Message):
         await message.reply_text("🚫 **You are not a premium user.**")
         return
 
+    # Check if the user replied to a message and if it contains a document
     if not message.reply_to_message or not message.reply_to_message.document:
-        await message.reply_text("📂 **Please reply to a TXT file to convert it into an HTML file!**")
+        await message.reply_text("⚠️ **Please reply to a valid TXT file!**")
+        return
+
+    # Ensure the file is a TXT file
+    txt_file = message.reply_to_message.document
+    if not txt_file.file_name.endswith(".txt"):
+        await message.reply_text("⚠️ **Only .TXT files are supported! Please upload a valid TXT file.**")
         return
 
     status_msg = await message.reply_text("📂 TXT uploaded successfully!")
 
-    file_path = await message.reply_to_message.download()
+    # Download the TXT file (not the message)
+    file_path = await client.download_media(txt_file)
     file_name = os.path.splitext(os.path.basename(file_path))[0]
 
     await status_msg.edit("⏳ Processing TXT to HTML...")
