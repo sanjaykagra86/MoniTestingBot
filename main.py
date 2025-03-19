@@ -142,6 +142,14 @@ image_urls = [
 #==========/html===========
 
 
+# Define Directories
+UPLOAD_DIR = "uploads"
+OUTPUT_DIR = "outputs"
+
+# Ensure directories exist
+os.makedirs(UPLOAD_DIR, exist_ok=True)
+os.makedirs(OUTPUT_DIR, exist_ok=True)
+
 # Subject classification rules
 subject_mapping = {
     "maths": "Maths",
@@ -154,6 +162,13 @@ subject_mapping = {
     "history": "History",
     "computer": "Computer",
 }
+
+# Function to check premium users
+def is_premium_user(user_id):
+    if not os.path.exists("subscriptions.txt"):
+        return False
+    with open("subscriptions.txt", "r", encoding="utf-8") as file:
+        return any(user_id == line.strip().split()[0] for line in file.readlines())
 
 # Function to classify subject names
 def classify_subject(subject_name):
@@ -212,7 +227,7 @@ def generate_html(file_name, subjects):
         <title>{html.escape(file_name)}</title>
         <style>
             body {{
-                font-family: 'Arial', sans-serif;
+                font-family: Arial, sans-serif;
                 background: linear-gradient(to bottom, #ffccff, #ccffff);
                 color: #333;
                 max-width: 900px;
@@ -305,64 +320,34 @@ def generate_html(file_name, subjects):
     </body></html>
     """
 
-    html_file_path = f"{file_name}.html"
+    html_file_path = os.path.join(OUTPUT_DIR, f"{file_name}.html")
     with open(html_file_path, "w", encoding="utf-8") as file:
         file.write(html_content)
 
     return html_file_path
 
-
 # `/t2h` Command: Convert TXT to HTML
 @bot.on_message(filters.command('t2h'))
 async def txt_to_html(bot, message: Message):
-    user_id = str(message.from_user.id)
-    subscription_data = read_subscription_data()
-
-    # Check if user is a premium user
-    if not any(user[0] == user_id for user in subscription_data):
+    if not is_premium_user(str(message.from_user.id)):
         await message.reply_text("🚫 **You are not a premium user.**")
         return
 
-    # Ensure the command is a reply to a TXT file
     if not message.reply_to_message or not message.reply_to_message.document:
-        await message.reply_text("📂 **Please reply to this message with a TXT file to convert it into HTML!**")
+        await message.reply_text("📂 **Please reply to a TXT file!**")
         return
 
     txt_file = message.reply_to_message.document
-
-    # Ensure the uploaded file is a TXT file
-    if not txt_file.file_name.endswith(".txt"):
-        await message.reply_text("⚠️ **Only .TXT files are supported!**")
-        return
-
     status_msg = await message.reply_text("📂 TXT uploaded successfully!")
 
-    try:
-        # Download the TXT file
-        file_path = await bot.download_media(txt_file)
-        if not file_path or not os.path.exists(file_path):
-            raise Exception("Download failed or file not found")
-    except Exception as e:
-        await status_msg.edit(f"❌ **Error downloading file:** {e}")
-        return
-
+    file_path = await bot.download_media(txt_file, file_name=os.path.join(UPLOAD_DIR, txt_file.file_name))
     file_name = os.path.splitext(os.path.basename(file_path))[0]
+
     await status_msg.edit("⏳ Processing TXT to HTML...")
+    html_file_path = generate_html(file_name, parse_txt(file_path))
 
-    subjects = parse_txt(file_path)
-    if not subjects:
-        await status_msg.edit("⚠️ **Invalid TXT format!**")
-        os.remove(file_path)
-        return
-
-    html_file_path = generate_html(file_name, subjects)
     await status_msg.edit("✅ HTML successfully converted! 📤 Sending to you...")
-
-    try:
-        await message.reply_document(html_file_path, caption="🎉 Here is your HTML file by Moni🩷")
-    except Exception as e:
-        await status_msg.edit(f"❌ **Error sending file:** {e}")
-        return
+    await message.reply_document(html_file_path, caption="🎉 Here is your HTML file by Moni🩷")
 
     os.remove(file_path)
     os.remove(html_file_path)
