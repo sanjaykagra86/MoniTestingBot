@@ -141,21 +141,30 @@ image_urls = [
 
 #==========/html===========
 
-# Define Directories
+# ✅ Directories
 UPLOAD_DIR = "uploads"
 OUTPUT_DIR = "outputs"
-
-# Ensure directories exist
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 os.makedirs(OUTPUT_DIR, exist_ok=True)
 
+# ✅ Function to Read Premium Users
+def read_subscription_data():
+    if not os.path.exists("subscriptions.txt"):
+        return []
+    with open("subscriptions.txt", "r", encoding="utf-8") as file:
+        return [line.strip().split() for line in file.readlines()]
 
-# Function to extract titles from links
+# ✅ Check if User is Premium
+def is_premium_user(user_id):
+    subscription_data = read_subscription_data()
+    return any(user[0] == user_id for user in subscription_data)
+
+# ✅ Extract Title from Link
 def extract_title_from_link(link):
     title = re.sub(r"https?://\S+/", "", link).replace("-", " ").replace("_", " ").split("/")[-1]
     return title.split(".")[0]  # Remove file extensions
 
-# Function to parse TXT file and extract subjects, topics, and links
+# ✅ Parse TXT File
 def parse_txt(file_path):
     subjects = {}
     try:
@@ -177,7 +186,7 @@ def parse_txt(file_path):
         print(f"Error processing TXT file: {e}")
     return subjects
 
-# Function to generate colorful HTML
+# ✅ Generate Colorful HTML
 def generate_html(file_name, subjects):
     html_file_path = os.path.join(OUTPUT_DIR, f"{file_name}.html")
     try:
@@ -279,59 +288,56 @@ def generate_html(file_name, subjects):
         print(f"Error writing HTML file: {e}")
     return html_file_path
 
-# `/t2h` Command
-@bot.on_message(filters.command('t2h'))
-async def txt_to_html(bot, message: Message):
+# ✅ Handle TXT to HTML Conversion
+@bot.on_message(filters.command("t2h") & filters.reply)
+async def txt_to_html_command(client: Client, message: Message):
     user_id = str(message.from_user.id)
-    subscription_data = read_subscription_data()
 
-    # Check if user is a premium user
-    if not any(user[0] == user_id for user in subscription_data):
-        await message.reply_text(
-            "🚫 **You are not a premium user.**\n\n"           
-        )
+    # ✅ Check Premium User
+    if not is_premium_user(user_id):
+        await message.reply_text("🚫 **You are not a premium user.**")
         return
 
-    # Ensure message is a reply to a TXT file
     if not message.reply_to_message or not message.reply_to_message.document:
-        await message.reply_text("📂 **Please reply to this message with a TXT file to convert it into HTML!**")
+        await message.reply_text("📂 **Please reply to a TXT file!**")
         return
 
-    txt_file = message.reply_to_message.document
-    if not txt_file.file_name.endswith(".txt"):
-        await message.reply_text("⚠️ **Only .TXT files are supported!**")
+    file_name = message.reply_to_message.document.file_name
+    if not file_name.endswith(".txt"):
+        await message.reply_text("❌ **Only TXT files are supported!**")
         return
 
-    status_msg = await message.reply_text("📂 TXT uploaded successfully!")
+    file_path = os.path.join(UPLOAD_DIR, file_name)
+    output_file_path = os.path.join(OUTPUT_DIR, f"{file_name}.html")
 
-    file_path = os.path.join(UPLOAD_DIR, txt_file.file_name)
+    # ✅ Step 1: Downloading File
+    status = await message.reply_text("📥 **Downloading TXT file...**")
     try:
-        file_path = await bot.download_media(txt_file, file_name=file_path)
-        if not file_path or not os.path.exists(file_path):
-            raise Exception("Download failed or file not found")
+        await bot.download_media(message.reply_to_message, file_path)
     except Exception as e:
-        await status_msg.edit(f"❌ **Error downloading file:** {e}")
+        await status.edit_text(f"❌ **Download Failed:** {e}")
         return
 
-    await status_msg.edit("⏳ Processing TXT to HTML...")
+    await status.edit_text("✅ **TXT uploaded successfully!**")
 
+    # ✅ Step 2: Processing TXT File
+    await status.edit_text("⏳ **Processing TXT to HTML...**")
     subjects = parse_txt(file_path)
-    if not subjects:
-        await status_msg.edit("⚠️ **Invalid TXT format!**")
-        os.remove(file_path)
+    html_file = generate_html(file_name, subjects)
+
+    if not os.path.exists(html_file):
+        await status.edit_text("❌ **Failed to generate HTML file!**")
         return
 
-    html_file_path = generate_html(txt_file.file_name, subjects)
-    await status_msg.edit("✅ HTML successfully converted! 📤 Sending to you...")
+    await status.edit_text("✅ **HTML successfully converted!**")
 
+    # ✅ Step 3: Sending HTML File
+    await status.edit_text("📤 **Sending HTML file to you...**")
     try:
-        await message.reply_document(html_file_path, caption="🎉 Here is your HTML file by Moni🩷")
+        await message.reply_document(html_file, caption="🎉 **Here is your HTML file by Moni🩷**")
+        await status.delete()
     except Exception as e:
-        await status_msg.edit(f"❌ **Error sending file:** {e}")
-        return
-
-    os.remove(file_path)
-    os.remove(html_file_path)
+        await status.edit_text(f"❌ **Error sending file:** {e}")
 
 
 #=============/h2t==============
