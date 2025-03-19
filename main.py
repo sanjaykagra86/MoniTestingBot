@@ -163,12 +163,6 @@ subject_mapping = {
     "computer": "Computer",
 }
 
-# Function to check premium users
-def is_premium_user(user_id):
-    if not os.path.exists("subscriptions.txt"):
-        return False
-    with open("subscriptions.txt", "r", encoding="utf-8") as file:
-        return any(user_id == line.strip().split()[0] for line in file.readlines())
 
 # Function to classify subject names
 def classify_subject(subject_name):
@@ -329,8 +323,14 @@ def generate_html(file_name, subjects):
 # `/t2h` Command: Convert TXT to HTML
 @bot.on_message(filters.command('t2h'))
 async def txt_to_html(bot, message: Message):
-    if not is_premium_user(str(message.from_user.id)):
-        await message.reply_text("🚫 **You are not a premium user.**")
+    user_id = str(message.from_user.id)
+    subscription_data = read_subscription_data()
+
+    # Check if user is a premium user
+    if not any(user[0] == user_id for user in subscription_data):
+        await message.reply_text(
+            "🚫 **You are not a premium user.**\n\n"           
+        )
         return
 
     if not message.reply_to_message or not message.reply_to_message.document:
