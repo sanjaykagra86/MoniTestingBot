@@ -142,153 +142,203 @@ image_urls = [
 #==========/html===========
 
 
-# Function to check premium users
-def read_subscription_data():
-    if not os.path.exists("subscriptions.txt"):
-        return []
-    with open("subscriptions.txt", "r", encoding="utf-8") as file:
-        return [line.strip().split() for line in file.readlines()]
+# Subject classification rules
+subject_mapping = {
+    "maths": "Maths",
+    "reasoning": "Reasoning",
+    "english": "English",
+    "geography": "Geography",
+    "polity": "Polity",
+    "hindi": "Hindi",
+    "current affairs": "Current Affairs",
+    "history": "History",
+    "computer": "Computer",
+}
 
-# Function to parse TXT file content
-def parse_txt(txt_file_path):
+# Function to classify subject names
+def classify_subject(subject_name):
+    lower_name = subject_name.lower()
+    for key, value in subject_mapping.items():
+        if key in lower_name:
+            return value
+    if "static gk" in lower_name and "current affairs" not in lower_name:
+        return "Static GK"
+    return "Other"
+
+# Function to parse TXT file and extract subjects, topics, and links
+def parse_txt(file_path):
     subjects = {}
+    current_subject = None
     current_topic = None
 
     try:
-        with open(txt_file_path, "r", encoding="utf-8") as file:
+        with open(file_path, "r", encoding="utf-8") as file:
             for line in file:
                 line = line.strip()
                 if not line:
                     continue
-                if re.match(r"^#\s", line):  # Subject
-                    current_topic = line[2:].strip()
-                    subjects[current_topic] = []
-                elif "://" in line:  # Link (PDF/Video)
-                    subjects[current_topic].append(line)
-                else:  # Class name or Topic
-                    current_topic = line.strip()
-                    subjects[current_topic] = []
+
+                if ":" in line and "http" not in line:
+                    parts = line.split(":", 1)
+                    raw_subject_name = parts[0].strip()
+                    classified_subject = classify_subject(raw_subject_name)
+                    current_topic = parts[1].strip()
+
+                    if classified_subject not in subjects:
+                        subjects[classified_subject] = {}
+
+                    subjects[classified_subject][current_topic] = []
+                    current_subject = classified_subject
+
+                elif "http" in line and current_subject and current_topic:
+                    subjects[current_subject][current_topic].append(line)
 
     except Exception as e:
-        return f"⚠️ **Error parsing TXT file:** `{e}`"
+        print(f"Error processing TXT file: {e}")
 
     return subjects
 
-# Function to generate clickable HTML file
-def generate_html_file(txt_file_name, subjects):
+# Function to generate colorful HTML
+def generate_html(file_name, subjects):
     html_content = f"""
     <html>
     <head>
-        <title>{html.escape(txt_file_name)}</title>
+        <title>{html.escape(file_name)}</title>
         <style>
-            body {{ font-family: Arial, sans-serif; background-color: #f4f4f4; padding: 20px; }}
-            h1 {{ color: #0056b3; text-align: center; }}
-            p {{ text-align: center; font-size: 16px; color: #666; }}
-            ul {{ list-style-type: none; padding: 0; }}
-            li {{ padding: 8px; background: #e6f7ff; margin: 5px 0; border-radius: 5px; transition: 0.3s; }}
-            li:hover {{ background: #cce7ff; }}
-            a {{ text-decoration: none; color: #0056b3; font-weight: bold; }}
-            a:hover {{ color: #ff6600; }}
-            footer {{ text-align: center; margin-top: 20px; font-size: 14px; color: #888; }}
+            body {{
+                font-family: 'Arial', sans-serif;
+                background: linear-gradient(to bottom, #ffccff, #ccffff);
+                color: #333;
+                max-width: 900px;
+                margin: auto;
+                padding: 20px;
+                border-radius: 10px;
+                box-shadow: 0px 0px 15px rgba(0, 0, 0, 0.3);
+            }}
+            h1 {{
+                background: linear-gradient(to right, #ff5733, #ffcc00);
+                color: white;
+                padding: 15px;
+                border-radius: 10px;
+                text-align: center;
+            }}
+            h2 {{
+                background: linear-gradient(to right, #33ccff, #ff66ff);
+                color: white;
+                padding: 10px;
+                border-radius: 8px;
+            }}
+            h3 {{
+                background: linear-gradient(to right, #ff9966, #ff5e62);
+                color: white;
+                padding: 8px;
+                border-radius: 6px;
+                text-align: center;
+            }}
+            ul {{
+                list-style-type: none;
+                padding: 0;
+            }}
+            li {{
+                padding: 12px;
+                background: linear-gradient(to right, #ff9966, #ff5e62);
+                margin: 8px 0;
+                border-radius: 8px;
+                transition: 0.3s;
+                font-size: 16px;
+                text-align: center;
+            }}
+            li:hover {{
+                background: linear-gradient(to right, #ffcc00, #ff3300);
+                color: white;
+            }}
+            a {{
+                text-decoration: none;
+                color: white;
+                font-weight: bold;
+                display: block;
+            }}
+            a:hover {{
+                color: yellow;
+            }}
+            .footer {{
+                text-align: center;
+                margin-top: 30px;
+                padding: 15px;
+                background: linear-gradient(to right, #0099cc, #33cc33);
+                color: white;
+                border-radius: 10px;
+                font-size: 18px;
+            }}
         </style>
     </head>
     <body>
-        <h1>📚 {html.escape(txt_file_name)}</h1>
-        <p>🔹 Generated by <a href="https://t.me/MoniUploader1bot" target="_blank">@MoniUploader1bot</a></p>
+        <h1>🚀 Generated By Moni Uploader 1</h1>
+        <h3>📌 Table of Contents</h3>
         <ul>
     """
 
-    for topic, links in subjects.items():
-        html_content += f"<li><h2>{html.escape(topic)}</h2><ul>"
-        for link in links:
-            if link.endswith(".pdf"):
-                html_content += f'<li><a href="{html.escape(link)}" target="_blank">📄 PDF</a></li>'
-            else:
-                html_content += f'<li><a href="{html.escape(link)}" target="_blank">▶ Video</a></li>'
-        html_content += "</ul></li>"
+    for subject_name in subjects:
+        html_content += f'<li><a href="#{html.escape(subject_name)}">📘 {html.escape(subject_name)}</a></li>'
 
     html_content += """
         </ul>
-        <footer>💖 Extracted By Moni 🩷</footer>
-    </body>
-    </html>
     """
 
-    html_file_path = f"converted_{int(time.time())}.html"
+    for subject_name, topics in subjects.items():
+        html_content += f'<h2 id="{html.escape(subject_name)}">📖 {html.escape(subject_name)}</h2>'
+        for topic_name, links in topics.items():
+            html_content += f'<h3>📌 {html.escape(topic_name)}</h3><ul>'
+            for link in links:
+                file_type = "📄 PDF" if ".pdf" in link else "▶ Video"
+                html_content += f'<li><a href="{html.escape(link)}" target="_blank">{file_type} - {html.escape(topic_name)}</a></li>'
+            html_content += "</ul>"
+
+    html_content += """
+        <div class="footer">💖 Extracted By Moni🩷</div>
+    </body></html>
+    """
+
+    html_file_path = f"{file_name}.html"
     with open(html_file_path, "w", encoding="utf-8") as file:
         file.write(html_content)
 
     return html_file_path
 
-# Telegram Command: /html (TXT to HTML Conversion)
-@bot.on_message(filters.command('html'))
+# Telegram Command: /t2h (TXT to HTML Conversion)
+@bot.on_message(filters.command('t2h'))
 async def txt_to_html(client, message: Message):
     user_id = str(message.from_user.id)
     subscription_data = read_subscription_data()
 
-    # Ensure this command runs exclusively
-    await message.reply_text("🔄 **Checking your request...**")
-
-    # Check if user is a premium user
     if not any(user[0] == user_id for user in subscription_data):
         await message.reply_text(
-            "🚫 **Access Denied!**\n\n"
-            "🔑 **This feature is for premium users only.**\n"
-            "💠 To subscribe, contact @YourSupportBot"
+            "🚫 **You are not a premium user.**\n\n"
+            "🔑 To access this feature, please subscribe to premium."
         )
         return
 
-    # Ensure the message has a TXT file attached
     if not message.reply_to_message or not message.reply_to_message.document:
         await message.reply_text("📂 **Please reply to a TXT file to convert it into an HTML file!**")
         return
 
-    # Notify user about the process
-    processing_msg = await message.reply_text("⏳ **Processing your file... Please wait!**")
+    file_path = await message.reply_to_message.download()
+    file_name = os.path.splitext(os.path.basename(file_path))[0]
 
-    # Download the TXT file with a unique name
+    subjects = parse_txt(file_path)
+    if not subjects:
+        await message.reply_text("⚠️ **Invalid TXT format! Please check the file structure.**")
+        os.remove(file_path)
+        return
+
+    html_file_path = generate_html(file_name, subjects)
+    await message.reply_document(html_file_path, caption="✅ **Your colorful HTML file is ready!**")
+
     try:
-        unique_txt_file_path = f"uploaded_{int(time.time())}.txt"
-        txt_file_path = await message.reply_to_message.download(file_name=unique_txt_file_path)
-        txt_file_name = os.path.splitext(os.path.basename(txt_file_path))[0]
-    except Exception as e:
-        await processing_msg.edit(f"⚠️ **File download failed!**\n`{e}`")
-        return
-
-    # Parse the TXT file and generate HTML
-    subjects = parse_txt(txt_file_path)
-
-    # Check if parsing was successful
-    if isinstance(subjects, str):  # If an error message is returned
-        await processing_msg.edit(subjects)
-        os.remove(txt_file_path)
-        return
-    elif not subjects:
-        await processing_msg.edit("⚠️ **Invalid TXT format!**\n🔹 Please check the file structure.")
-        os.remove(txt_file_path)
-        return
-
-    # Generate HTML file
-    try:
-        html_file_path = generate_html_file(txt_file_name, subjects)
-    except Exception as e:
-        await processing_msg.edit(f"⚠️ **Error generating HTML file!**\n`{e}`")
-        os.remove(txt_file_path)
-        return
-
-    # Send the HTML file back to the user
-    await message.reply_document(html_file_path, caption="✅ **Your clickable HTML file is ready!**")
-
-    # Delete temp files
-    try:
-        os.remove(txt_file_path)
+        os.remove(file_path)
         os.remove(html_file_path)
     except Exception as e:
-        await message.reply_text(f"⚠️ **File cleanup error!**\n`{e}`")
-
-    # Edit processing message
-    await processing_msg.edit("✅ **Conversion completed successfully!** 🎉")
-
+        print(f"File deletion error: {e}")
 
 
 #=============/h2t==============
