@@ -1596,16 +1596,16 @@ async def receive_file(client, message: Message):
 
     # Ask for modifications
     instruction = """📝 Modify Your Text File\n\n
-🔄 Replace a word:  
-old=new → Replaces old with new  
+    🔄 Replace a word:  
+    old=new → Replaces old with new  
   
-➕ Insert a word after another word:  
-word+new_word → Adds new_word after word  
+    ➕ Insert a word after another word:  
+    word+new_word → Adds new_word after word  
 
-📌 Add a new sentence at the end:  
-+This is a new sentence.  
+    📌 Add a new sentence at the end:  
+    +This is a new sentence.  
 
-🔹 *Example:*
+    🔹 *Example:*
 
     """
     
