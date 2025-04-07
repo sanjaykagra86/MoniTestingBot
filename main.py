@@ -15,6 +15,8 @@ import ffmpeg
 import logging 
 import string
 import html
+import jwt
+import base64
 import wget
 import youtube_dl
 
@@ -137,6 +139,78 @@ image_urls = [
     # Add more image URLs as needed
 ]
 
+
+
+#=========/jwt==========
+
+
+# --- JWT Command Flow Store ---
+jwt_request_messages = {}
+
+# --- /jwt Command ---
+@bot.on_message(filters.command("jwt"))
+async def jwt_command_handler(client, message: Message):
+    user_id = str(message.from_user.id)
+    subscription_data = read_subscription_data()
+
+    # Premium check
+    if not any(user[0] == user_id for user in subscription_data):
+        await message.reply_text(
+            "🚫 **You are not a premium user.**\n\n"
+            "Please subscribe to use this feature."
+        )
+        return
+
+    sent = await message.reply("📝 **Send your token inside a `.txt` file** to decode it...")
+    jwt_request_messages[user_id] = sent
+
+
+# --- File Upload Handler ---
+@bot.on_message(filters.document)
+async def handle_token_file(client, message: Message):
+    user_id = str(message.from_user.id)
+
+    if user_id not in jwt_request_messages:
+        return  # Ignore if user didn’t trigger /jwt
+
+    doc = message.document
+
+    # Validate .txt file
+    if not doc.file_name.endswith(".txt") or doc.mime_type != "text/plain":
+        await message.reply("❌ Please upload a valid `.txt` file containing your token.")
+        return
+
+    file_path = await message.download()
+    with open(file_path, "r") as f:
+        token = f.read().strip()
+
+    try:
+        # Decode JWT payload
+        payload_part = token.split('.')[1]
+        padding = len(payload_part) % 4
+        if padding:
+            payload_part += '=' * (4 - padding)
+        decoded = base64.urlsafe_b64decode(payload_part)
+        payload_data = json.loads(decoded)
+    except Exception as e:
+        await message.reply(f"❌ Failed to decode token:\n`{str(e)}`")
+        return
+
+    # Beautify Output
+    info = "\n".join([f"**{k.capitalize()}**: `{v}`" for k, v in payload_data.items()])
+    user_display = payload_data.get('id', 'unknown')
+
+    await message.reply_text(
+        f"✅ **Token Decoded Successfully!**\n\n"
+        f"{info}\n\n"
+        f"**Your Login**:\nToken add here: `{user_display}@MadXABhi_Robot`\n"
+        f"**Token**: `{token}`",
+        disable_web_page_preview=True
+    )
+
+    # Cleanup
+    jwt_request_messages.pop(user_id, None)
+    os.remove(file_path)
 
 
 #==========/html===========
