@@ -203,8 +203,7 @@ async def handle_token_file(client, message: Message):
     await message.reply_text(
         f"✅ **Token Decoded Successfully!**\n\n"
         f"{info}\n\n"
-        f"**Your Login**:\n`{token}{user_display}@MadXABhi_Robot`\n"
-        f"**Original Token**: `{token}`",
+        f"**Your Login**:\n`{token}:{user_display}@MadXABhi_Robot`\n",        
         disable_web_page_preview=True
     )
 
