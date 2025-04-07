@@ -49,3 +49,4 @@ selenium
 playwright
 undetected-chromedriver
 webdriver-manager
+pyjwt
