@@ -141,6 +141,102 @@ image_urls = [
 
 
 
+#=======/Exword=======
+
+
+BASE_DIR = "downloads"
+os.makedirs(BASE_DIR, exist_ok=True)
+
+
+# Step 1: /exword command - ask for TXT file
+@bot.on_message(filters.command("exword"))
+async def exword_command(client: Client, message: Message):
+    user_id = str(message.from_user.id)
+    subscription_data = read_subscription_data()
+
+    # Premium check
+    if not any(user[0] == user_id for user in subscription_data):
+        await message.reply_text(
+            "🚫 **You are not a premium user.**\n\n"
+            "Please subscribe to use this feature."
+        )
+        return
+
+    user_sessions[user_id] = {"step": "awaiting_file"}
+    await message.reply("📂 Please send the TXT file to extract from (as a reply).")
+
+# Step 2: Handle TXT file upload (same as before)
+@bot.on_message(filters.document)
+async def handle_file(client: Client, message: Message):
+    user_id = str(message.from_user.id)
+    session = user_sessions.get(user_id)
+    if not session or session.get("step") != "awaiting_file":
+        return
+
+    if not message.document.file_name.endswith(".txt"):
+        return await message.reply("❌ Please send a valid `.txt` file.")
+
+    # Create a unique directory for the user
+    user_dir = os.path.join(BASE_DIR, str(user_id))
+    os.makedirs(user_dir, exist_ok=True)
+
+    status = await message.reply("📥 Downloading your TXT file...")
+    # Download file into the user's directory (file name remains unchanged)
+    file_path = await message.download(file_name=os.path.join(user_dir, message.document.file_name))
+    session["file_path"] = file_path
+    session["original_name"] = message.document.file_name
+    session["step"] = "awaiting_keywords"
+
+    await status.edit("✏️ Now send the word or topic(s) to extract.\n\nUse `&` to separate multiple keywords (e.g. `maths&history`).")
+
+# Handle keyword(s) and filter file content (same as before)
+@bot.on_message(filters.text & ~filters.command(["exword"]))
+async def handle_keywords(client: Client, message: Message):
+    user_id = str(message.from_user.id)
+    session = user_sessions.get(user_id)
+    if not session or session.get("step") != "awaiting_keywords":
+        return
+
+    # Split keywords using '&' as separator
+    keywords = [kw.strip() for kw in message.text.split("&") if kw.strip()]
+
+    input_file = session["file_path"]
+    original_name = session["original_name"]
+
+    # Read original file lines with 'utf-8-sig' to handle BOM and various encodings
+    with open(input_file, "r", encoding="utf-8-sig") as f:
+        lines = f.readlines()
+
+    # Filter lines that contain any of the keywords (case-insensitive)
+    filtered_lines = [line for line in lines if any(kw.lower() in line.lower() for kw in keywords)]
+
+    # Create a new file name for the filtered content to avoid overwriting the original
+    filtered_file_path = os.path.join(os.path.dirname(input_file), f"filtered_{original_name}")
+
+    # Write the filtered content back to the file with 'utf-8' encoding to preserve characters
+    with open(filtered_file_path, "w", encoding="utf-8") as f:
+        f.writelines(filtered_lines)
+
+    if os.path.getsize(filtered_file_path) == 0:
+        await message.reply("❌ No matching lines found for the given keyword(s).")
+    else:
+        await message.reply_document(
+            document=filtered_file_path,
+            caption=f"✅ Extracted for: `{', '.join(keywords)}` (File name: `{original_name}`)"
+        )
+
+    # Cleanup: Remove the user-specific directory and temporary files
+    try:
+        os.remove(input_file)
+        os.remove(filtered_file_path)  # Remove the filtered file after sending
+        os.rmdir(os.path.dirname(input_file))  # Try to remove the user's directory (if empty)
+    except Exception as e:
+        print("Cleanup error:", e)
+
+    del user_sessions[user_id]
+
+
+
 #=========/jwt==========
 
 
