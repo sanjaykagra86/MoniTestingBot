@@ -2475,6 +2475,10 @@ async def moni_handler(client: Client, m: Message):
             if "jw-prod" in url:
                 cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
 
+            # Special handling for direct downloadable encrypted links
+            if "key=" in url or "token=" in url:
+                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
+
             if "embed" in url:
                 ytf = f"bestvideo[height<={raw_text2}]+bestaudio/best[height<={raw_text2}]"
                 cmd = f'yt-dlp -f "{ytf}" "{url}" -o "{name}.mp4"'
