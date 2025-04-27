@@ -1,4 +1,5 @@
 import os
+import base64
 import time
 import datetime
 import aiohttp
@@ -281,7 +282,26 @@ def get_next_emoji():
     emoji_counter = (emoji_counter + 1) % len(EMOJIS)  # Cycle through the list
     return emoji
 
-async def send_vid(bot: Client, m: Message, cc, filename, thumb, name, prog):
+
+async def send_vid(bot: Client, m: Message, cc, filename, thumb, name, prog, key=None):
+    # Step 1: Decrypt video if key is provided
+    if key:
+        try:
+            # Decode the Base64 key if needed
+            try:
+                decoded_key = base64.b64decode(key).decode('utf-8')
+            except Exception:
+                decoded_key = key  # If already decoded
+
+            decrypted_filename = f"decrypted_{filename}"
+            decrypt_command = f'ffmpeg -decryption_key {decoded_key} -i "{filename}" -c copy "{decrypted_filename}"'
+            subprocess.run(decrypt_command, shell=True)
+            filename = decrypted_filename
+        except Exception as e:
+            await m.reply_text(f"Decryption Error: {e}")
+            return
+
+    # Step 2: Create thumbnail
     subprocess.run(f'ffmpeg -i "{filename}" -ss 00:00:01 -vframes 1 "{filename}.jpg"', shell=True)
     await prog.delete(True)
     reply = await m.reply_text(f"**⥣ Uploading...** » `{name}`")
@@ -293,33 +313,31 @@ async def send_vid(bot: Client, m: Message, cc, filename, thumb, name, prog):
             thumbnail = thumb
     except Exception as e:
         await m.reply_text(str(e))
+        return
 
-    # Assuming duration function is implemented
     dur = int(duration(filename))
-
     start_time = time.time()
 
     try:
-        # Send video
         await m.reply_video(filename, caption=cc, supports_streaming=True, height=720, width=1280, thumb=thumbnail, duration=dur, progress=progress_bar, progress_args=(reply, start_time))
     except Exception:
-        # Send document if video fails
         await m.reply_document(filename, caption=cc, progress=progress_bar, progress_args=(reply, start_time))
 
-    # Send an emoji after the video upload
     emoji = get_next_emoji()
     emoji_message = await m.reply_text(emoji)
     
-    # Track the sent emoji and its timestamp
     sent_emojis.append(emoji_message)
-    sent_times.append(time.time())  # Save the current timestamp
+    sent_times.append(time.time())
 
-    # Clean up old emojis (older than 10-15 minutes)
     await cleanup_old_emojis()
 
     # Clean up files after sending
     os.remove(filename)
-    os.remove(f"{filename}.jpg")
+    try:
+        os.remove(f"{filename}.jpg")
+    except Exception:
+        pass
+        
     await reply.delete(True)
 
 async def cleanup_old_emojis():
