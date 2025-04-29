@@ -205,21 +205,20 @@ async def handle_token_file(client, message: Message):
         payload_data["timestamp_utc"] = utc_time.strftime("%A, %d %B %Y %H:%M:%S UTC")
         payload_data["timestamp_ist"] = ist_time.strftime("%A, %d %B %Y %I:%M:%S %p IST")
 
-    # Beautify Output
-    info = "\n".join([f"**{k.replace('_', ' ').capitalize()}**: `{v}`" for k, v in payload_data.items()])
-    user_display = payload_data.get('id', 'unknown')
+    # Write to a new .txt file
+    output_txt = f"decoded_{user_id}.txt"
+    with open(output_txt, "w", encoding="utf-8") as out:
+        out.write("Token Decoded by MadXABhi_Robot\n\n")
+        out.write("Token:\n" + token + "\n\n")
+        for k, v in payload_data.items():
+            out.write(f"{k}: {v}\n")
 
-    await message.reply_text(
-        f"✅ **Token Decoded Successfully!**\n\n"
-        f"{info}\n\n"
-        f"**Your Login**:\n`{token}:{user_display}@MadXABhi_Robot`",        
-        disable_web_page_preview=True
-    )
+    await message.reply_document(output_txt, caption="✅ **Here is your decoded token info**")
 
     # Cleanup
     jwt_request_messages.pop(user_id, None)
     os.remove(file_path)
-
+    os.remove(output_txt)
 
 #==========/html===========
 
