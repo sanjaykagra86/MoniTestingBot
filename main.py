@@ -20,6 +20,7 @@ import base64
 import wget
 import youtube_dl
 
+from datetime import datetime, timezone, timedelta
 from pytube import Playlist
 from yt_dlp import YoutubeDL
 import yt_dlp as youtube_dl
@@ -196,14 +197,22 @@ async def handle_token_file(client, message: Message):
         await message.reply(f"❌ Failed to decode token:\n`{str(e)}`")
         return
 
+    # Timestamp decoding
+    timestamp = payload_data.get("timestamp") or payload_data.get("exp")
+    if timestamp:
+        utc_time = datetime.fromtimestamp(int(timestamp), tz=timezone.utc)
+        ist_time = utc_time.astimezone(timezone(timedelta(hours=5, minutes=30)))
+        payload_data["timestamp_utc"] = utc_time.strftime("%A, %d %B %Y %H:%M:%S UTC")
+        payload_data["timestamp_ist"] = ist_time.strftime("%A, %d %B %Y %I:%M:%S %p IST")
+
     # Beautify Output
-    info = "\n".join([f"**{k.capitalize()}**: `{v}`" for k, v in payload_data.items()])
+    info = "\n".join([f"**{k.replace('_', ' ').capitalize()}**: `{v}`" for k, v in payload_data.items()])
     user_display = payload_data.get('id', 'unknown')
 
     await message.reply_text(
         f"✅ **Token Decoded Successfully!**\n\n"
         f"{info}\n\n"
-        f"**Your Login**:\n`{token}:{user_display}@MadXABhi_Robot`\n",        
+        f"**Your Login**:\n`{token}:{user_display}@MadXABhi_Robot`",        
         disable_web_page_preview=True
     )
 
