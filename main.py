@@ -144,7 +144,6 @@ image_urls = [
 
 #=========/jwt==========
 
-
 # --- JWT Command Flow Store ---
 jwt_request_messages = {}
 
@@ -164,7 +163,6 @@ async def jwt_command_handler(client, message: Message):
 
     sent = await message.reply("📝 **Send your token inside a `.txt` file** to decode it...")
     jwt_request_messages[user_id] = sent
-
 
 # --- File Upload Handler ---
 @bot.on_message(filters.document)
@@ -193,32 +191,40 @@ async def handle_token_file(client, message: Message):
             payload_part += '=' * (4 - padding)
         decoded = base64.urlsafe_b64decode(payload_part)
         payload_data = json.loads(decoded)
+
+        # --- Timestamp decode add here ---
+        timestamp_fields = ['timestamp', 'exp']
+        for field in timestamp_fields:
+            if field in payload_data:
+                try:
+                    ts = int(payload_data[field])
+                    utc_time = datetime.datetime.utcfromtimestamp(ts).strftime('%Y-%m-%d %H:%M:%S')
+                    ist_time = (datetime.datetime.utcfromtimestamp(ts) + datetime.timedelta(hours=5, minutes=30)).strftime('%Y-%m-%d %H:%M:%S')
+                    payload_data[f'{field}_utc'] = utc_time
+                    payload_data[f'{field}_ist'] = ist_time
+                except Exception as e:
+                    pass
+        # --- Timestamp decode done ---
+
     except Exception as e:
         await message.reply(f"❌ Failed to decode token:\n`{str(e)}`")
         return
 
-    # Timestamp decoding
-    timestamp = payload_data.get("timestamp") or payload_data.get("exp")
-    if timestamp:
-        utc_time = datetime.fromtimestamp(int(timestamp), tz=timezone.utc)
-        ist_time = utc_time.astimezone(timezone(timedelta(hours=5, minutes=30)))
-        payload_data["timestamp_utc"] = utc_time.strftime("%A, %d %B %Y %H:%M:%S UTC")
-        payload_data["timestamp_ist"] = ist_time.strftime("%A, %d %B %Y %I:%M:%S %p IST")
+    # Beautify Output
+    info = "\n".join([f"**{k.capitalize()}**: `{v}`" for k, v in payload_data.items()])
+    user_display = payload_data.get('id', 'unknown')
 
-    # Write to a new .txt file
-    output_txt = f"decoded_{user_id}.txt"
-    with open(output_txt, "w", encoding="utf-8") as out:
-        out.write("Token Decoded by MadXABhi_Robot\n\n")
-        out.write("Token:\n" + token + "\n\n")
-        for k, v in payload_data.items():
-            out.write(f"{k}: {v}\n")
-
-    await message.reply_document(output_txt, caption="✅ **Here is your decoded token info**")
+    await message.reply_text(
+        f"✅ **Token Decoded Successfully!**\n\n"
+        f"{info}\n\n"
+        f"**Your Login**:\n`{token}:{user_display}@MadXABhi_Robot`\n",        
+        disable_web_page_preview=True
+    )
 
     # Cleanup
     jwt_request_messages.pop(user_id, None)
     os.remove(file_path)
-    os.remove(output_txt)
+
 
 #==========/html===========
 
