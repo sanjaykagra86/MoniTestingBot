@@ -141,6 +141,114 @@ image_urls = [
 ]
 
 
+#========= RWA ========
+
+LOGIN_URL = "https://rozgarapinew.teachx.in/api/login"
+BATCH_URL = "https://rozgarapinew.teachx.in/api/batches"
+DATA_URL = "https://rozgarapinew.teachx.in/api/batch_content/{batch_id}"
+
+TEMP_DIR = "downloads"
+os.makedirs(TEMP_DIR, exist_ok=True)
+
+def login_user(cred: str):
+    if '' in cred:
+        user, pwd = cred.split('', 1)
+        r = requests.post(LOGIN_URL, json={"username": user, "password": pwd})
+        if r.status_code == 200:
+            return r.json().get("token")
+        return None
+    return cred  # token provided directly
+
+def fetch_batches(token):
+    r = requests.get(BATCH_URL, headers={"Authorization": f"Bearer {token}"})
+    if r.status_code == 200:
+        return r.json().get("batches", [])
+    return []
+
+def fetch_batch_data(token, batch_id):
+    r = requests.get(DATA_URL.format(batch_id=batch_id), headers={"Authorization": f"Bearer {token}"})
+    if r.status_code == 200:
+        return r.json().get("contents", [])
+    return []
+
+def generate_txt(batch_name, contents):
+    filename = os.path.join(TEMP_DIR, f"{batch_name}.txt")
+    with open(filename, "w", encoding="utf-8") as f:
+        f.write("Extracted By: Moni Uploader 1\n\n")
+        for item in contents:
+            if item.get("type") == "video":
+                f.write(f"{item.get('title')}: {item.get('video_link')}\n")
+            if item.get("type") == "pdf":
+                f.write(f"{item.get('title')}: {item.get('pdf_link')}\n")
+        f.write("\nMade By: Sanjay Kagra")
+    return filename
+
+def generate_html(batch_name, contents):
+    filename = os.path.join(TEMP_DIR, f"{batch_name}.html")
+    with open(filename, "w", encoding="utf-8") as f:
+        f.write(f"""<html><head><meta charset='UTF-8'><title>{batch_name}</title></head><body>
+                    <h2>Extracted By: Moni Uploader 1</h2><hr><h3>{batch_name}</h3><ul>""")
+        for item in contents:
+            if item.get("type") == "video":
+                f.write(f"<li>{item.get('title')}: <a href='{item.get('video_link')}' target='_blank'>Watch</a></li>")
+            if item.get("type") == "pdf":
+                f.write(f"<li>{item.get('title')}: <a href='{item.get('pdf_link')}' target='_blank'>Download</a></li>")
+        f.write("</ul><hr><p>Made By: Sanjay Kagra</p></body></html>")
+    return filename
+
+@bot.on_message(filters.command("rwa") | filters.text)
+async def rwa_handler(client, message: Message):
+    user_input = message.text.strip().split(" ")[-1]
+    await message.reply("🔐 Logging you in... please wait.", quote=True)
+
+    token = login_user(user_input)
+    if not token:
+        return await message.reply("❌ Login failed. Please check credentials.")
+
+    batches = fetch_batches(token)
+    if not batches:
+        return await message.reply("⚠️ No batches found.")
+
+    if len(batches) > 5:
+        batch_file = os.path.join(TEMP_DIR, "batches.txt")
+        with open(batch_file, "w", encoding="utf-8") as f:
+            for i, b in enumerate(batches, 1):
+                f.write(f"{i}. {b['name']} (ID: {b['id']})\n")
+        await message.reply_document(batch_file, caption="📄 More than 5 batches. Please choose by ID(s) like: 123 or 123&456")
+        return
+
+    text = "✅ Login successful!\n\n📦 Your Batches:\n"
+    for i, b in enumerate(batches, 1):
+        text += f"{i}. {b['name']} (ID: {b['id']})\n"
+    text += f"\n🔑 Your token (save it):\n`{token}`\n\n✍️ Send batch ID(s) to extract (e.g. 123 or 123&456)"
+    await message.reply(text, quote=True)
+
+@bot.on_message(filters.text & filters.reply)
+async def choose_batches(client, msg: Message):
+    if not msg.reply_to_message or msg.reply_to_message.from_user.id != (await client.get_me()).id:
+        return
+    ids = re.findall(r"\d+", msg.text)
+    if not ids:
+        return await msg.reply("❗ Invalid input. Please send valid batch IDs.")
+
+    await msg.reply("📝 TXT or HTML? Reply with `txt` or `html`", quote=True)
+
+@bot.on_message(filters.text & filters.reply)
+async def format_choice(client, m: Message):
+    fmt = m.text.strip().lower()
+    if fmt not in ["txt", "html"]:
+        return await m.reply("❗ Invalid format. Send `txt` or `html`.")
+
+    ids = re.findall(r"\d+", m.reply_to_message.text)
+    for batch_id in ids:
+        batch = next((b for b in batches if str(b['id']) == batch_id), None)
+        if not batch:
+            continue
+        contents = fetch_batch_data(token, batch_id)
+        name = re.sub(r"[^a-zA-Z0-9]", "_", batch['name'])
+        file = generate_txt(name, contents) if fmt == "txt" else generate_html(name, contents)
+        await m.reply_document(file, caption=f"✅ Here's your {fmt.upper()} for {batch['name']}")
+
 
 #=========/jwt==========
 
