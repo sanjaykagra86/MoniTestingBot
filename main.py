@@ -143,184 +143,123 @@ image_urls = [
 
 #========= RWA ========
 
+import os
+import json
+import aiohttp
 from pyrogram import Client, filters
 from pyrogram.types import Message
-import requests
-import re
-import logging
-from time import sleep
-import json
+from base64 import b64decode
 from Crypto.Cipher import AES
-from base64 import b64encode, b64decode
-import hashlib
 
-LOGIN_URL = "https://rozgarapinew.teachx.in/api/login"
-BATCH_URL = "https://rozgarapinew.teachx.in/api/batches"
-DATA_URL = "https://rozgarapinew.teachx.in/api/batch_content/{batch_id}"
+API_BASE = "https://rozgarapinew.teachx.in"
 
-user_tokens = {}
-user_batches = {}
-
-# AES Encryption Setup (Using provided key and IV)
-key = '638udh3829162018'.encode('utf-8')
-iv = 'fedcba9876543210'.encode('utf-8')
-
-def aes_encrypt(data: str) -> str:
-    """Encrypt data using AES (CBC mode)."""
+# AES Decryption function
+def decrypt(enc):
+    enc = b64decode(enc.split(':')[0])  # Assuming the encrypted URL is base64 encoded
+    key = '638udh3829162018'.encode('utf-8')  # Example fixed key
+    iv = 'fedcba9876543210'.encode('utf-8')  # Example fixed IV
     cipher = AES.new(key, AES.MODE_CBC, iv)
-    data_padded = data + (AES.block_size - len(data) % AES.block_size) * chr(AES.block_size - len(data) % AES.block_size)
-    encrypted = cipher.encrypt(data_padded.encode('utf-8'))
-    return b64encode(encrypted).decode('utf-8')
+    decrypted = cipher.decrypt(enc)
+    return decrypted.rstrip(b"\x00").decode('utf-8', errors='ignore')  # Decrypt and remove padding
 
-def aes_decrypt(encrypted_data: str) -> str:
-    """Decrypt AES-encrypted data."""
-    encrypted_data_bytes = b64decode(encrypted_data)
-    cipher = AES.new(key, AES.MODE_CBC, iv)
-    decrypted = cipher.decrypt(encrypted_data_bytes).decode('utf-8')
-    padding_length = ord(decrypted[-1])
-    return decrypted[:-padding_length]
+@app.on_message(filters.command("rwa"))
+async def rwa_handler(client: Client, message: Message):
+    await message.reply_text("Please send email*password or token")
 
-def login_user(cred: str):
-    """Logs the user in and returns the token."""
-    if "*" in cred:
-        user, pwd = cred.split("*", 1)
-        r = requests.post(LOGIN_URL, json={"username": user, "password": pwd})
-        if r.status_code == 200 and "token" in r.json():
-            return r.json()["token"]
-        return None
-    return cred  # Token is passed directly
+    # Listen for login details
+    login_msg = await app.listen(message.chat.id, timeout=60)
+    login_text = login_msg.text.strip()
 
-def fetch_batches(token):
-    """Fetches the batches from the API using the user token."""
-    r = requests.get(BATCH_URL, headers={"Authorization": f"Bearer {token}"})
-    if r.status_code == 200:
-        return r.json().get("batches", [])
+    if "*" in login_text:
+        email, password = login_text.split("*", 1)
+        async with aiohttp.ClientSession() as session:
+            async with session.post(f"{API_BASE}/api/login", json={"email": email, "password": password}) as resp:
+                res = await resp.json()
+                if res.get("token"):
+                    token = res["token"]
+                else:
+                    return await message.reply_text("Login failed")
     else:
-        return []
+        token = login_text
 
-def fetch_batch_data(token, batch_id):
-    """Fetches the batch contents (videos, PDFs) from the API."""
-    r = requests.get(DATA_URL.format(batch_id=batch_id), headers={"Authorization": f"Bearer {token}"})
-    if r.status_code == 200:
-        return r.json().get("contents", [])
-    else:
-        return []
+    headers = {"authorization": token}
+    async with aiohttp.ClientSession() as session:
+        async with session.get(f"{API_BASE}/api/user/my_batches", headers=headers) as resp:
+            batches = await resp.json()
 
-def generate_txt(batch_name, contents):
-    """Generates a .txt file with the batch content."""
-    filename = f"{batch_name}.txt"
-    with open(filename, "w", encoding="utf-8") as f:
-        f.write("Extracted By: Moni Uploader 1\n\n")
-        for item in contents:
-            if item.get("type") == "video":
-                encrypted_link = aes_encrypt(item.get('video_link'))
-                f.write(f"{item.get('title')}: {encrypted_link}\n")
-            elif item.get("type") == "pdf":
-                encrypted_link = aes_encrypt(item.get('pdf_link'))
-                f.write(f"{item.get('title')}: {encrypted_link}\n")
-        f.write("\nMade By: Sanjay Kagra")
-    return filename
+    if not batches:
+        return await message.reply_text("No batches found")
 
-def generate_html(batch_name, contents):
-    """Generates an HTML file with the batch content."""
-    filename = f"{batch_name}.html"
-    with open(filename, "w", encoding="utf-8") as f:
-        f.write(f"""<html><head><meta charset='UTF-8'><title>{batch_name}</title></head><body>
-                    <h2>Extracted By: Moni Uploader 1</h2><hr><h3>{batch_name}</h3><ul>""")
-        for item in contents:
-            if item.get("type") == "video":
-                encrypted_link = aes_encrypt(item.get('video_link'))
-                f.write(f"<li>{item.get('title')}: <a href='data:text/html;base64,{encrypted_link}' target='_blank'>Watch</a></li>")
-            elif item.get("type") == "pdf":
-                encrypted_link = aes_encrypt(item.get('pdf_link'))
-                f.write(f"<li>{item.get('title')}: <a href='data:text/html;base64,{encrypted_link}' target='_blank'>Download</a></li>")
-        f.write("</ul><hr><p>Made By: Sanjay Kagra</p></body></html>")
-    return filename
+    batch_map = {}
+    text = "**Your Batches:**\n"
+    for b in batches:
+        batch_map[str(b['id'])] = b['name']
+        text += f"`{b['id']}`: {b['name']}\n"
 
-@bot.on_message(filters.command("rwa"))
-async def rwa_handler(client, message: Message):
-    """Handles the /rwa command."""
-    msg = await message.reply(
-        "🔐 **Please enter your login credentials**\n\n"
-        "➡️ Format: `email@example.com*password` or `token`\n\n"
-        "*Example:* `moni123@gmail.com*password` or `token123`"
-    )
-    client.temp_data = {"state": "awaiting_credentials", "user_id": message.from_user.id, "msg_id": msg.id}
+    await message.reply_text(text + "\nSend batch ID(s) separated by & (e.g., 12 or 12&13)")
+    
+    batch_msg = await app.listen(message.chat.id, timeout=60)
+    batch_ids = batch_msg.text.strip().split("&")
 
-@bot.on_message(filters.text)
-async def handle_login_and_batch_selection(client, message: Message):
-    """Handles user input for login and batch selection."""
-    if not hasattr(client, "temp_data"):
-        return
+    await message.reply_text("Send format: html or txt")
+    format_msg = await app.listen(message.chat.id, timeout=60)
+    out_format = format_msg.text.strip().lower()
 
-    data = client.temp_data
+    all_links = []
+    async with aiohttp.ClientSession() as session:
+        for bid in batch_ids:
+            async with session.get(f"{API_BASE}/api/batch/{bid.strip()}?is_test_series=false", headers=headers) as resp:
+                batch_data = await resp.json()
 
-    if data["state"] == "awaiting_credentials":
-        if message.from_user.id != data["user_id"]:
-            return await message.reply("❗ Please use the bot to log in.")
+            for topic in batch_data.get("data", []):
+                for video in topic.get("videos", []):
+                    title = video.get("title", "No Title")
+                    enc_url = video.get("videoUrl", "")
+                    decrypted_url = decrypt(enc_url)  # Use the new decrypt function
+                    all_links.append((title, decrypted_url))
 
-        cred = message.text.strip()
-        await client.edit_message_text(data["user_id"], data["msg_id"], "🔑 **Logging in...** Please wait...")
+                for pdf in topic.get("pdfs", []):
+                    title = pdf.get("title", "No Title") + " (PDF)"
+                    url = pdf.get("url", "")
+                    all_links.append((title, url))
 
-        token = login_user(cred)
-        if not token:
-            return await client.edit_message_text(
-                data["user_id"], data["msg_id"], "❌ **Login failed!** Please check your credentials."
-            )
+    if out_format == "txt":
+        content = ""
+        for title, link in all_links:
+            content += f"{title}: {link}\n"
+        with open("output.txt", "w", encoding="utf-8") as f:
+            f.write(content)
+        await message.reply_document("output.txt")
+        os.remove("output.txt")
 
-        # Fetch batches only after login
-        batches = fetch_batches(token)
-        if not batches:
-            return await client.edit_message_text(
-                data["user_id"], data["msg_id"], "⚠️ **No batches found** for your account."
-            )
-
-        user_tokens[message.from_user.id] = token
-        user_batches[message.from_user.id] = batches
-
-        text = "✅ **Login successful!**\n\n📦 **Your Batches:**\n"
-        for i, b in enumerate(batches, 1):
-            text += f"{i}. {b['name']} (ID: {b['id']})\n"
-        text += "\n✍️ **Reply with batch ID(s) to extract** (e.g. `123` or `123&456`)"
-
-        await client.edit_message_text(data["user_id"], data["msg_id"], text)
-        data["state"] = "awaiting_batch_selection"
-
-    elif data["state"] == "awaiting_batch_selection":
-        if message.from_user.id != data["user_id"]:
-            return await message.reply("❗ **Please use the bot to select batches.**")
-
-        ids = re.findall(r"\d+", message.text)
-        if not ids:
-            return await message.reply("❗ **Invalid input.** Send batch ID(s).")
-
-        data["batch_ids"] = ids
-        data["state"] = "awaiting_format_selection"
-        await message.reply("✍️ **Reply with `txt` or `html` to choose format.**")
-
-    elif data["state"] == "awaiting_format_selection":
-        if message.from_user.id != data["user_id"]:
-            return await message.reply("❗ **Please use the bot to select the format.**")
-
-        fmt = message.text.strip().lower()
-        if fmt not in ["txt", "html"]:
-            return await message.reply("❗ **Invalid format**. Reply with `txt` or `html`.")
-
-        token = user_tokens[message.from_user.id]
-        batches = user_batches[message.from_user.id]
-
-        for batch_id in data["batch_ids"]:
-            batch = next((b for b in batches if str(b['id']) == batch_id), None)
-            if not batch:
-                await message.reply(f"❌ **Batch ID {batch_id} not found.**")
-                continue
-
-            contents = fetch_batch_data(token, batch_id)
-            name = re.sub(r"[^a-zA-Z0-9]", "_", batch['name'])
-            file = generate_txt(name, contents) if fmt == "txt" else generate_html(name, contents)
-            await message.reply_document(file, caption=f"✅ **{fmt.upper()} file for:** {batch['name']}")
-
-        del client.temp_data
+    elif out_format == "html":
+        html = """<html><head><meta charset='utf-8'><title>AppX Content</title>
+        <style>
+        body { font-family: Arial; background: #f4f4f4; padding: 20px; }
+        .card { background: white; border-radius: 10px; padding: 15px; margin-bottom: 20px; box-shadow: 0 0 10px #ccc; }
+        video { width: 100%; height: auto; border-radius: 10px; }
+        a { display: block; margin-top: 5px; color: blue; }
+        h3 { margin-bottom: 10px; }
+        </style></head><body>
+        <h2>Extracted By: Moni Uploader 1</h2>
+        """
+        for title, link in all_links:
+            if ".mp4" in link or "http" in link and ".m3u8" in link:
+                html += f"""<div class='card'>
+                    <h3>{title}</h3>
+                    <video controls src='{link}'></video>
+                    <p><b>KEY:</b> 638udh3829162018<br><b>IV:</b> fedcba9876543210</p>
+                </div>"""
+            else:
+                html += f"""<div class='card'>
+                    <h3>{title}</h3>
+                    <a href='{link}' target='_blank'>Open PDF</a>
+                </div>"""
+        html += "<br><center><i>Made by: Sanjay Kagra</i></center></body></html>"
+        with open("output.html", "w", encoding="utf-8") as f:
+            f.write(html)
+        await message.reply_document("output.html")
+        os.remove("output.html")
 
 #=========/jwt==========
 
