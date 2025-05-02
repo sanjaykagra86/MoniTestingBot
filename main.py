@@ -153,6 +153,7 @@ os.makedirs(TEMP_DIR, exist_ok=True)
 user_tokens = {}
 user_batches = {}
 
+# Function to handle user login
 def login_user(cred: str):
     if "*" in cred:
         user, pwd = cred.split("*", 1)
@@ -162,14 +163,17 @@ def login_user(cred: str):
         return None
     return cred  # token directly
 
+# Fetch available batches
 def fetch_batches(token):
     r = requests.get(BATCH_URL, headers={"Authorization": f"Bearer {token}"})
     return r.json().get("batches", []) if r.status_code == 200 else []
 
+# Fetch content of a specific batch
 def fetch_batch_data(token, batch_id):
     r = requests.get(DATA_URL.format(batch_id=batch_id), headers={"Authorization": f"Bearer {token}"})
     return r.json().get("contents", []) if r.status_code == 200 else []
 
+# Generate .txt file with content
 def generate_txt(batch_name, contents):
     filename = os.path.join(TEMP_DIR, f"{batch_name}.txt")
     with open(filename, "w", encoding="utf-8") as f:
@@ -182,6 +186,7 @@ def generate_txt(batch_name, contents):
         f.write("\nMade By: Sanjay Kagra")
     return filename
 
+# Generate .html file with content
 def generate_html(batch_name, contents):
     filename = os.path.join(TEMP_DIR, f"{batch_name}.html")
     with open(filename, "w", encoding="utf-8") as f:
@@ -195,6 +200,7 @@ def generate_html(batch_name, contents):
         f.write("</ul><hr><p>Made By: Sanjay Kagra</p></body></html>")
     return filename
 
+# Command handler for /rwa to start the login process
 @bot.on_message(filters.command("rwa"))
 async def rwa_handler(client, message: Message):
     # Ask the user for login credentials (email*password or token)
@@ -204,111 +210,104 @@ async def rwa_handler(client, message: Message):
         "*Example:* `moni123@gmail.com*password` or `token123`"
     )
 
-    # Set a flag to indicate the bot is waiting for credentials
+    # Initialize the bot state and store temporary info
     bot.temp_state = "awaiting_credentials"
     bot.temp_user = message.from_user.id
-    bot.temp_msg_id = msg.message_id
+    bot.temp_msg_id = msg.message_id  # Store the message ID correctly
 
+# Handle text responses and login, batch selection, etc.
 @bot.on_message(filters.text)
-async def handle_login(client, message: Message):
-    if getattr(bot, "temp_state", "") != "awaiting_credentials":
-        return
+async def handle_login_and_batch_selection(client, message: Message):
+    if getattr(bot, "temp_state", "") == "awaiting_credentials":
+        if message.from_user.id != bot.temp_user:
+            return await message.reply("❗ Please use the bot to log in.")
 
-    if message.from_user.id != bot.temp_user:
-        return await message.reply("❗ Please use the bot to log in.")
+        cred = message.text.strip()
 
-    cred = message.text.strip()
+        await bot.edit_message_text(bot.temp_user, bot.temp_msg_id, "🔑 **Logging in...** Please wait...")
 
-    await bot.edit_message_text(bot.temp_user, bot.temp_msg_id, "🔑 **Logging in...** Please wait...")
+        # Process login
+        token = login_user(cred)
+        if not token:
+            return await bot.edit_message_text(
+                bot.temp_user,
+                bot.temp_msg_id,
+                "❌ **Login failed!**\nPlease check your credentials and try again."
+            )
 
-    # Process login
-    token = login_user(cred)
-    if not token:
-        return await bot.edit_message_text(
-            bot.temp_user,
-            bot.temp_msg_id,
-            "❌ **Login failed!**\nPlease check your credentials and try again."
-        )
+        batches = fetch_batches(token)
+        if not batches:
+            return await bot.edit_message_text(
+                bot.temp_user,
+                bot.temp_msg_id,
+                "⚠️ **No batches found** for the provided credentials."
+            )
 
-    batches = fetch_batches(token)
-    if not batches:
-        return await bot.edit_message_text(
-            bot.temp_user,
-            bot.temp_msg_id,
-            "⚠️ **No batches found** for the provided credentials."
-        )
+        # Store user info
+        user_tokens[message.from_user.id] = token
+        user_batches[message.from_user.id] = batches
 
-    user_tokens[message.from_user.id] = token
-    user_batches[message.from_user.id] = batches
+        # Notify user of successful login and show available batches
+        text = "✅ **Login successful!**\n\n📦 **Your Batches:**\n"
+        for i, b in enumerate(batches, 1):
+            text += f"{i}. {b['name']} (ID: {b['id']})\n"
+        text += "\n✍️ **Reply with batch ID(s) to extract** (e.g. `123` or `123&456`)"
 
-    # Notify the user of success and show available batches
-    text = "✅ **Login successful!**\n\n📦 **Your Batches:**\n"
-    for i, b in enumerate(batches, 1):
-        text += f"{i}. {b['name']} (ID: {b['id']})\n"
-    text += "\n✍️ **Reply with batch ID(s) to extract** (e.g. `123` or `123&456`)"
+        await bot.edit_message_text(bot.temp_user, bot.temp_msg_id, text)
 
-    await bot.edit_message_text(bot.temp_user, bot.temp_msg_id, text)
+        # Change bot state to expect batch selection
+        bot.temp_state = "awaiting_batch_selection"
 
-    # Change bot state to expect batch selection
-    bot.temp_state = "awaiting_batch_selection"
+    elif getattr(bot, "temp_state", "") == "awaiting_batch_selection":
+        if message.from_user.id != bot.temp_user:
+            return await message.reply("❗ Please use the bot to select batches.")
 
-@bot.on_message(filters.text & filters.reply)
-async def handle_batch_selection(client, message: Message):
-    if getattr(bot, "temp_state", "") != "awaiting_batch_selection":
-        return
+        # Extract batch IDs from user input
+        ids = re.findall(r"\d+", message.text)
+        if not ids:
+            return await message.reply("❗ **Invalid input**. Send batch ID(s).")
 
-    if message.from_user.id != bot.temp_user:
-        return await message.reply("❗ Please use the bot to select batches.")
+        # Store batch IDs for the next step
+        bot.temp_batch_ids = ids
 
-    # Extract the batch IDs
-    ids = re.findall(r"\d+", message.text)
-    if not ids:
-        return await message.reply("❗ **Invalid input**. Send batch ID(s).")
+        # Ask the user for the file format choice
+        await message.reply("✍️ **Reply with `txt` or `html` to choose format.**\n\n`txt` for text file, `html` for HTML file.")
 
-    # Store the batch IDs for later processing
-    bot.temp_batch_ids = ids
+        # Change bot state to expect format selection
+        bot.temp_state = "awaiting_format_selection"
 
-    # Ask for the file format (txt or html)
-    await message.reply("✍️ **Reply with `txt` or `html` to choose format.**\n\n`txt` for text file, `html` for HTML file.")
+    elif getattr(bot, "temp_state", "") == "awaiting_format_selection":
+        if message.from_user.id != bot.temp_user:
+            return await message.reply("❗ **Please use the bot to select the format.**")
 
-    # Change bot state to expect format selection
-    bot.temp_state = "awaiting_format_selection"
+        fmt = message.text.strip().lower()
+        if fmt not in ["txt", "html"]:
+            return await message.reply("❗ **Invalid format**. Reply with `txt` or `html`.")
 
-@bot.on_message(filters.text & filters.reply)
-async def handle_format_reply(client, message: Message):
-    if getattr(bot, "temp_state", "") != "awaiting_format_selection":
-        return
+        # Get selected batch IDs
+        ids = bot.temp_batch_ids
+        token = user_tokens[message.from_user.id]
+        batches = user_batches[message.from_user.id]
 
-    if message.from_user.id != bot.temp_user:
-        return await message.reply("❗ **Please use the bot to select the format.**")
+        # Generate the required file (txt or html)
+        for batch_id in ids:
+            batch = next((b for b in batches if str(b['id']) == batch_id), None)
+            if not batch:
+                await message.reply(f"❌ **Batch ID {batch_id} not found.**")
+                continue
 
-    fmt = message.text.strip().lower()
-    if fmt not in ["txt", "html"]:
-        return await message.reply("❗ **Invalid format**. Reply with `txt` or `html`.")
+            contents = fetch_batch_data(token, batch_id)
+            name = re.sub(r"[^a-zA-Z0-9]", "_", batch['name'])
+            file = generate_txt(name, contents) if fmt == "txt" else generate_html(name, contents)
 
-    # Get the selected batch IDs
-    ids = bot.temp_batch_ids
-    token = user_tokens[message.from_user.id]
-    batches = user_batches[message.from_user.id]
+            # Send the file to the user
+            await message.reply_document(file, caption=f"✅ **{fmt.upper()} file for:** {batch['name']}")
 
-    # Generate the required file (txt or html)
-    for batch_id in ids:
-        batch = next((b for b in batches if str(b['id']) == batch_id), None)
-        if not batch:
-            await message.reply(f"❌ **Batch ID {batch_id} not found.**")
-            continue
+        # Reset bot state after processing
+        bot.temp_state = None
+        bot.temp_user = None
+        bot.temp_batch_ids = None
 
-        contents = fetch_batch_data(token, batch_id)
-        name = re.sub(r"[^a-zA-Z0-9]", "_", batch['name'])
-        file = generate_txt(name, contents) if fmt == "txt" else generate_html(name, contents)
-
-        # Send the file to the user
-        await message.reply_document(file, caption=f"✅ **{fmt.upper()} file for:** {batch['name']}")
-
-    # Reset bot state after the process is completed
-    bot.temp_state = None
-    bot.temp_user = None
-    bot.temp_batch_ids = None
 
 #=========/jwt==========
 
