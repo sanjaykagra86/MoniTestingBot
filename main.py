@@ -140,6 +140,114 @@ image_urls = [
     # Add more image URLs as needed
 ]
 
+#======= DATE ======
+
+
+# Handle the /date command
+@bot.on_message(filters.command("date"))
+async def date_command(client, message):
+    user_id = str(message.from_user.id)
+    subscription_data = read_subscription_data()
+
+    # Premium check
+    if not any(user[0] == user_id for user in subscription_data):
+        await message.reply_text(
+            "🚫 **You are not a premium user.**\n\n"
+            "Please subscribe to use this feature.\n\n"
+            "Contact admin for subscription details."
+        )
+        return
+
+    # Ask user to upload a .txt file with a friendly design
+    await message.reply_text(
+        "🔄 **Welcome!**\n\n"
+        "Please upload a `.txt` file to process.\n\n"
+        "Once uploaded, I will help you select the subjects you want to include in your file processing. 🌟",
+        reply_markup=InlineKeyboardMarkup([
+            [InlineKeyboardButton("Upload `.txt` file", callback_data="upload_txt")]
+        ])
+    )
+
+# Handle the file upload and subject selection
+@bot.on_message(filters.document)
+async def handle_file_upload(client, message):
+    user_id = str(message.from_user.id)
+    subscription_data = read_subscription_data()
+
+    # Premium check
+    if not any(user[0] == user_id for user in subscription_data):
+        await message.reply_text(
+            "🚫 **You are not a premium user.**\n\n"
+            "Please subscribe to use this feature.\n\n"
+            "Contact admin for subscription details."
+        )
+        return
+
+    file = message.document
+    file_name = file.file_name
+    file_path = await file.download()
+
+    # Ask for subjects with an elegant design
+    await message.reply_text(
+        "🌟 **Great! Now, select the subjects you want to process:**\n\n"
+        "You can either choose specific subjects or select **all** for processing.\n\n"
+        "To select multiple subjects, just type their numbers separated by commas (e.g., `1, 2, 5`).\n\n"
+        "Or simply type `all` to select all subjects.",
+        reply_markup=InlineKeyboardMarkup([
+            [InlineKeyboardButton("Maths", callback_data="1"),
+             InlineKeyboardButton("English", callback_data="2")],
+            [InlineKeyboardButton("Geography", callback_data="3"),
+             InlineKeyboardButton("Polity", callback_data="4")],
+            [InlineKeyboardButton("Reasoning", callback_data="5"),
+             InlineKeyboardButton("Chemistry", callback_data="6")],
+            [InlineKeyboardButton("Physics", callback_data="7"),
+             InlineKeyboardButton("Current Affairs", callback_data="8")],
+            [InlineKeyboardButton("Static GK", callback_data="9"),
+             InlineKeyboardButton("Select All", callback_data="all")]
+        ])
+    )
+
+# Handle the subject selection
+@bot.on_message(filters.text)
+async def handle_subject_selection(client, message):
+    if message.text.lower() == 'all':
+        selected_subjects = ['1', '2', '3', '4', '5', '6', '7', '8', '9']
+    else:
+        selected_subjects = message.text.split(',')
+
+    # Get the uploaded file
+    file = message.document
+    file_name = file.file_name
+    file_path = await file.download()
+
+    # Process the file here based on the selected subjects
+    processed_file = process_file(file_path, selected_subjects)
+
+    # Send the processed file back to the user
+    await message.reply_document(
+        document=processed_file,
+        caption="✅ **Your processed file is ready!**\n\n"
+                "Here is the file with your selected subjects. 🎉",
+        reply_markup=InlineKeyboardMarkup([
+            [InlineKeyboardButton("Download again", callback_data="download_again")]
+        ])
+    )
+
+# Function to process the file based on selected subjects
+def process_file(file_path, selected_subjects):
+    # Simulate file processing (like filtering content based on selected subjects)
+    processed_file_path = f"processed_{os.path.basename(file_path)}"
+
+    with open(file_path, 'r') as file:
+        lines = file.readlines()
+
+    with open(processed_file_path, 'w') as processed_file:
+        for line in lines:
+            for subject in selected_subjects:
+                if subject in line:
+                    processed_file.write(line)
+
+    return processed_file_path
 
 #=========/jwt==========
 
