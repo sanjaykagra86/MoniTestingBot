@@ -144,143 +144,97 @@ image_urls = [
 #=========HTML PAGE======
 
 
-# Define directory paths for download and output files
-DOWNLOAD_DIR = 'downloads/'
-OUTPUT_DIR = 'output_html/'
+UPLOAD_DIR = "downloads"
+OUTPUT_DIR = "output_html"
 
-# Ensure directories exist
-os.makedirs(DOWNLOAD_DIR, exist_ok=True)
+os.makedirs(UPLOAD_DIR, exist_ok=True)
 os.makedirs(OUTPUT_DIR, exist_ok=True)
 
-# Function to convert .txt to a stylish HTML
-def txt_to_html(txt_file_path, output_html_path):
-    with open(txt_file_path, 'r', encoding='utf-8') as txt_file:
-        content = txt_file.read()
+# Ask for TXT file
+@bot.on_message(filters.command("t2hpage"))
+async def t2hpage_command(bot, message: Message):
+    await message.reply_text(
+        "📄 <b>Please send the TXT file you want to convert into a beautiful HTML page.</b>\n\n"
+        "Make sure the file ends with <code>.txt</code> and contains properly formatted content.",
+        parse_mode="html"
+    )
 
-    # Stylish HTML structure
-    html_content = f"""
-    <!DOCTYPE html>
-    <html lang="en">
-    <head>
-        <meta charset="UTF-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>Converted HTML Page</title>
-        <style>
-            body {{
-                font-family: 'Arial', sans-serif;
-                background-color: #f1f3f5;
-                margin: 0;
-                padding: 0;
-                color: #2f3542;
-            }}
-            header {{
-                background-color: #8e44ad;
-                color: white;
-                text-align: center;
-                padding: 20px 0;
-                font-size: 28px;
-                font-weight: bold;
-                border-bottom: 5px solid #dcdfe1;
-            }}
-            footer {{
-                background-color: #8e44ad;
-                color: white;
-                text-align: center;
-                padding: 15px 0;
-                position: fixed;
-                width: 100%;
-                bottom: 0;
-            }}
-            .content {{
-                margin: 40px;
-                padding: 30px;
-                background-color: #ffffff;
-                box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
-                border-radius: 10px;
-                line-height: 1.6;
-            }}
-            pre {{
-                white-space: pre-wrap;
-                word-wrap: break-word;
-                font-size: 16px;
-                color: #34495e;
-                background-color: #ecf0f1;
-                padding: 20px;
-                border-radius: 8px;
-                box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-                margin-top: 20px;
-            }}
-            a {{
-                color: #8e44ad;
-                text-decoration: none;
-            }}
-            a:hover {{
-                text-decoration: underline;
-            }}
-            .header-text {{
-                color: #8e44ad;
-                font-size: 20px;
-                font-weight: bold;
-            }}
-        </style>
-    </head>
-    <body>
-        <header>
-            Stylish Converted HTML Page
-        </header>
-        <div class="content">
-            <p class="header-text">Welcome to the Stylish HTML Version of Your Document</p>
-            <pre>{content}</pre>
-        </div>
-        <footer>
-            <p>Extracted By: Moni Uploader | Made By: Sanjay Kagra</p>
-        </footer>
-    </body>
-    </html>
-    """
-    
-    with open(output_html_path, 'w', encoding='utf-8') as html_file:
+# Handle .txt files
+@bot.on_message(filters.document)
+async def handle_txt_file(bot, message: Message):
+    if message.document.mime_type != "text/plain":
+        return await message.reply_text("❌ Please upload a valid `.txt` file only.")
+
+    file_name = message.document.file_name
+    downloaded_path = os.path.join(UPLOAD_DIR, file_name)
+    await message.download(file_name=downloaded_path)
+
+    try:
+        with open(downloaded_path, "r", encoding="utf-8") as file:
+            lines = file.readlines()
+    except Exception as e:
+        return await message.reply_text(f"❌ Error reading file: {e}")
+
+    title = os.path.splitext(file_name)[0]
+    html_file_name = f"{title}.html"
+    html_output_path = os.path.join(OUTPUT_DIR, html_file_name)
+
+    html_content = f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>{title}</title>
+    <style>
+        body {{
+            background: linear-gradient(to right, #f9f9f9, #eef2f3);
+            font-family: 'Segoe UI', sans-serif;
+            padding: 30px;
+            color: #333;
+        }}
+        h1 {{
+            text-align: center;
+            color: #2b5876;
+        }}
+        pre {{
+            background: #ffffff;
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 0 10px rgba(0,0,0,0.1);
+            white-space: pre-wrap;
+            word-wrap: break-word;
+        }}
+        footer {{
+            margin-top: 40px;
+            text-align: center;
+            font-size: 14px;
+            color: #666;
+        }}
+    </style>
+</head>
+<body>
+    <h1>Extracted By: Moni Uploader 1</h1>
+    <pre>{''.join(lines)}</pre>
+    <footer>✅ Made By: Sanjay Kagra</footer>
+</body>
+</html>"""
+
+    with open(html_output_path, "w", encoding="utf-8") as html_file:
         html_file.write(html_content)
 
-# Command handler for /t2hpage
-@bot.on_message(filters.command("t2hpage"))
-async def handle_t2hpage_command(client: Client, message: Message):
-    await message.reply("✨ **Your HTML file is ready!** 🎉\n\n"
-                        "We’ve successfully converted your document into a stylish **HTML page** with a beautiful design! 😍\n\n"
-                        "You can download the HTML file below or **view it online**. 🌐\n\n"
-                        "📥 **[Download HTML File](file://{output_html_path})**\n\n"
-                        "👉 Or click below to view the content directly in your browser:\n"
-                        "🌍 **[View Online HTML Page](http://yourserver.com/{os.path.basename(output_html_path)})**\n\n"
-                        "Happy browsing! 📖✨\n\n"
-                        "✅ **Made with love by Moni Uploader and Sanjay Kagra** 💖")
+    view_link = f"http://yourserver.com/{html_file_name}"  # Optional
 
-# Handler for receiving the .txt file
-@bot.on_message(filters.document)
-async def handle_txt_file(client: Client, message: Message):
-    if message.document.mime_type == "text/plain":
-        # Download the file to DOWNLOAD_DIR
-        file_path = await message.download(DOWNLOAD_DIR)
-
-        # Generate HTML file path (keeping the same name as the input .txt file)
-        output_html_path = os.path.join(OUTPUT_DIR, os.path.basename(file_path).rsplit('.', 1)[0] + '.html')
-
-        # Convert txt to html with styling
-        txt_to_html(file_path, output_html_path)
-
-        # Hosting the HTML file on a web server (Example URL - you need to replace it with your actual URL)
-        hosted_url = f"http://yourserver.com/{os.path.basename(output_html_path)}"
-
-        # Send the converted HTML file back to the user
-        with open(output_html_path, 'rb') as html_file:
-            await message.reply_document(html_file, caption="Here is your stylish HTML file!")
-
-        # Send the URL link to the hosted HTML file
-        await message.reply(f"You can view the file online by clicking the link below:\n{hosted_url}")
-
-        # Clean up by deleting the downloaded files
-        os.remove(file_path)
-        os.remove(output_html_path)
-
+    await message.reply_document(
+        document=html_output_path,
+        caption=(
+            "✨ <b>Your HTML file is ready!</b> 🎉\n\n"
+            "We’ve successfully converted your document into a <b>stylish HTML page</b> with a beautiful design! 😍\n\n"
+            "📥 <b>Download HTML File:</b> Sent above\n"
+            f"🌐 <b>View Online:</b> <a href='{view_link}'>Click here to open in your browser</a>\n\n"
+            "📖 <i>Happy browsing!</i>\n\n"
+            "✅ <i>Made with love by</i> <b>Moni Uploader</b> & <b>Sanjay Kagra</b> 💖"
+        ),
+        parse_mode="html"
+    )
 
 
 #======= DATE ======
