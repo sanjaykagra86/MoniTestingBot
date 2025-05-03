@@ -140,6 +140,149 @@ image_urls = [
     # Add more image URLs as needed
 ]
 
+
+#=========HTML PAGE======
+
+
+# Define directory paths for download and output files
+DOWNLOAD_DIR = 'downloads/'
+OUTPUT_DIR = 'output_html/'
+
+# Ensure directories exist
+os.makedirs(DOWNLOAD_DIR, exist_ok=True)
+os.makedirs(OUTPUT_DIR, exist_ok=True)
+
+# Function to convert .txt to a stylish HTML
+def txt_to_html(txt_file_path, output_html_path):
+    with open(txt_file_path, 'r', encoding='utf-8') as txt_file:
+        content = txt_file.read()
+
+    # Stylish HTML structure
+    html_content = f"""
+    <!DOCTYPE html>
+    <html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>Converted HTML Page</title>
+        <style>
+            body {{
+                font-family: 'Arial', sans-serif;
+                background-color: #f1f3f5;
+                margin: 0;
+                padding: 0;
+                color: #2f3542;
+            }}
+            header {{
+                background-color: #8e44ad;
+                color: white;
+                text-align: center;
+                padding: 20px 0;
+                font-size: 28px;
+                font-weight: bold;
+                border-bottom: 5px solid #dcdfe1;
+            }}
+            footer {{
+                background-color: #8e44ad;
+                color: white;
+                text-align: center;
+                padding: 15px 0;
+                position: fixed;
+                width: 100%;
+                bottom: 0;
+            }}
+            .content {{
+                margin: 40px;
+                padding: 30px;
+                background-color: #ffffff;
+                box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+                border-radius: 10px;
+                line-height: 1.6;
+            }}
+            pre {{
+                white-space: pre-wrap;
+                word-wrap: break-word;
+                font-size: 16px;
+                color: #34495e;
+                background-color: #ecf0f1;
+                padding: 20px;
+                border-radius: 8px;
+                box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+                margin-top: 20px;
+            }}
+            a {{
+                color: #8e44ad;
+                text-decoration: none;
+            }}
+            a:hover {{
+                text-decoration: underline;
+            }}
+            .header-text {{
+                color: #8e44ad;
+                font-size: 20px;
+                font-weight: bold;
+            }}
+        </style>
+    </head>
+    <body>
+        <header>
+            Stylish Converted HTML Page
+        </header>
+        <div class="content">
+            <p class="header-text">Welcome to the Stylish HTML Version of Your Document</p>
+            <pre>{content}</pre>
+        </div>
+        <footer>
+            <p>Extracted By: Moni Uploader | Made By: Sanjay Kagra</p>
+        </footer>
+    </body>
+    </html>
+    """
+    
+    with open(output_html_path, 'w', encoding='utf-8') as html_file:
+        html_file.write(html_content)
+
+# Command handler for /t2hpage
+@bot.on_message(filters.command("t2hpage"))
+async def handle_t2hpage_command(client: Client, message: Message):
+    await message.reply("✨ **Your HTML file is ready!** 🎉\n\n"
+                        "We’ve successfully converted your document into a stylish **HTML page** with a beautiful design! 😍\n\n"
+                        "You can download the HTML file below or **view it online**. 🌐\n\n"
+                        "📥 **[Download HTML File](file://{output_html_path})**\n\n"
+                        "👉 Or click below to view the content directly in your browser:\n"
+                        "🌍 **[View Online HTML Page](http://yourserver.com/{os.path.basename(output_html_path)})**\n\n"
+                        "Happy browsing! 📖✨\n\n"
+                        "✅ **Made with love by Moni Uploader and Sanjay Kagra** 💖")
+
+# Handler for receiving the .txt file
+@bot.on_message(filters.document)
+async def handle_txt_file(client: Client, message: Message):
+    if message.document.mime_type == "text/plain":
+        # Download the file to DOWNLOAD_DIR
+        file_path = await message.download(DOWNLOAD_DIR)
+
+        # Generate HTML file path (keeping the same name as the input .txt file)
+        output_html_path = os.path.join(OUTPUT_DIR, os.path.basename(file_path).rsplit('.', 1)[0] + '.html')
+
+        # Convert txt to html with styling
+        txt_to_html(file_path, output_html_path)
+
+        # Hosting the HTML file on a web server (Example URL - you need to replace it with your actual URL)
+        hosted_url = f"http://yourserver.com/{os.path.basename(output_html_path)}"
+
+        # Send the converted HTML file back to the user
+        with open(output_html_path, 'rb') as html_file:
+            await message.reply_document(html_file, caption="Here is your stylish HTML file!")
+
+        # Send the URL link to the hosted HTML file
+        await message.reply(f"You can view the file online by clicking the link below:\n{hosted_url}")
+
+        # Clean up by deleting the downloaded files
+        os.remove(file_path)
+        os.remove(output_html_path)
+
+
+
 #======= DATE ======
 
 
