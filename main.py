@@ -162,12 +162,12 @@ def decrypt(enc):
     decrypted = cipher.decrypt(enc)
     return decrypted.rstrip(b"\x00").decode('utf-8', errors='ignore')  # Decrypt and remove padding
 
-@app.on_message(filters.command("rwa"))
+@bot.on_message(filters.command("rwa"))
 async def rwa_handler(client: Client, message: Message):
     await message.reply_text("Please send email*password or token")
 
     # Listen for login details
-    login_msg = await app.listen(message.chat.id, timeout=60)
+    login_msg = await bot.listen(message.chat.id, timeout=60)
     login_text = login_msg.text.strip()
 
     if "*" in login_text:
@@ -198,11 +198,11 @@ async def rwa_handler(client: Client, message: Message):
 
     await message.reply_text(text + "\nSend batch ID(s) separated by & (e.g., 12 or 12&13)")
     
-    batch_msg = await app.listen(message.chat.id, timeout=60)
+    batch_msg = await bot.listen(message.chat.id, timeout=60)
     batch_ids = batch_msg.text.strip().split("&")
 
     await message.reply_text("Send format: html or txt")
-    format_msg = await app.listen(message.chat.id, timeout=60)
+    format_msg = await bot.listen(message.chat.id, timeout=60)
     out_format = format_msg.text.strip().lower()
 
     all_links = []
