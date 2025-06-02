@@ -2310,6 +2310,8 @@ async def moni_handler(client: Client, m: Message):
                .replace("www.youtube-nocookie.com/embed", "youtu.be")\
                .replace("?modestbranding=1", "")\
                .replace("/view?usp=sharing","")\
+               .replace("youtube.com/shorts/", "youtube.com/watch?v=")
+               .replace("open?id=", "uc?export=download&id=")
                .replace("youtube.com/embed/", "youtube.com/watch?v=")
             
             url = "https://" + V
