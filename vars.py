@@ -4,7 +4,7 @@ import os
 
 API_ID    = os.environ.get("API_ID", "25773625")
 API_HASH  = os.environ.get("API_HASH", "137dc2742789fc81191a9bf7a25ff922")
-BOT_TOKEN = os.environ.get("BOT_TOKEN", "7832919263:AAErMbCTcdG7UNDxSUGGkMbufqZLrJISyas") 
+BOT_TOKEN = os.environ.get("BOT_TOKEN", "7622803010:AAGTSmy5ItzGMn7p9Py5Fm5osYp93q-mbTk") 
 
 #WEBHOOK = True  # Don't change this
 #PORT = int(os.environ.get("PORT", 8080))  # Default to 8000 if not set
