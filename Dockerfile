@@ -1,5 +1,5 @@
-# Use Python 3.10.8 slim-buster as the base image
-FROM python:3.10.8-slim-buster
+# Use Python 3.10.8 slim-bullseye as the base image
+FROM python:3.10.8-slim-bullseye
 
 # Install system dependencies and clean up in one RUN command
 RUN apt-get update -y && apt-get upgrade -y \
@@ -15,7 +15,6 @@ WORKDIR /app/
 RUN pip3 install --no-cache-dir --upgrade pip setuptools wheel \
     && pip3 install --no-cache-dir --prefer-binary -r requirements.txt \
     && pip3 install --no-cache-dir pytube yt-dlp selenium cloudscraper
-
 
 # Set environment variable for cookies file path
 ENV COOKIES_FILE_PATH="/app/youtube_cookies.txt"
