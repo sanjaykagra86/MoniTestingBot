@@ -2155,6 +2155,19 @@ async def moni_handler(client: Client, m: Message):
             if "streamtape.to" in url:
                 cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
 
+            elif "transcoded-videos.classx.co.in" in url:
+                referer = "https://appx-play.akamai.net.in/"
+                user_agent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"  # optional but recommended
+                cmd = (
+                    f'ffmpeg -headers "Referer: {referer}\r\nUser-Agent: {user_agent}\r\n" '
+                    f'-i "{url}" -c copy "{name}.mp4"'
+                )
+
+                # OR use yt-dlp if you prefer
+                # cmd = (
+                #     f'yt-dlp --referer "{referer}" --user-agent "{user_agent}" -o "{name}.mp4" "{url}"'
+                # )
+
             elif "cdnamz.me" in url:
                 # Replace these with your actual values
                 user_agent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
