@@ -2157,7 +2157,7 @@ async def moni_handler(client: Client, m: Message):
 
             if "transcoded" in url:
                 stream_url = f'https://rwa-api-six.vercel.app/stream?url={url}'
-                cmd = f'yt-dlp -o "{name}.mp4" "{stream_url}"'
+                cmd = f'ffmpeg -i "{stream_url}" -c copy "{name}.mp4"'
 
             elif "cdnamz.me" in url:
                 # Replace these with your actual values
