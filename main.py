@@ -18,6 +18,7 @@ import html
 import wget
 import youtube_dl
 
+from urllib.parse import quote
 from pytube import Playlist
 from yt_dlp import YoutubeDL
 import yt_dlp as youtube_dl
@@ -2155,8 +2156,10 @@ async def moni_handler(client: Client, m: Message):
             if "streamtape.to" in url:
                 cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
 
+           
             if "transcoded" in url:
-                stream_url = f'https://rwa-api-six.vercel.app/stream?url={url}'
+                encoded_url = quote(url, safe='')
+                stream_url = f'https://rwa-api-six.vercel.app/stream?url={encoded_url}'
                 cmd = f'ffmpeg -i "{stream_url}" -c copy "{name}.mp4"'
 
             elif "cdnamz.me" in url:
