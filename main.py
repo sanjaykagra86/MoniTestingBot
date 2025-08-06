@@ -2160,6 +2160,15 @@ async def moni_handler(client: Client, m: Message):
             if "https://appxapi-af3062f1d56e.herokuapp.com/stream?url=" in url:
                 cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
 
+            if "https://mystudyhub.shop/RWA/watch.php?url=" in url:
+                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
+
+            if "https://web.mystudyhub.site/RWA/watch.php?url=" in url:
+                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
+
+            if "https://mystudyhub.site/RWA/watch.php?url=" in url:
+                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
+
             elif "cdnamz.me" in url:
                 # Replace these with your actual values
                 user_agent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
