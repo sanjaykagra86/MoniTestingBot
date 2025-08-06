@@ -2337,39 +2337,57 @@ async def moni_handler(client: Client, m: Message):
                         continue
                 
                 elif ".pdf" in url or "pdfweb.classx.co.in/pdfjs/web/viewer-new.html?file=" in url:
-                    # Handle PDF logic here
                     try:
                         await asyncio.sleep(2)
-                        # Replace spaces with %20 in the URL
-                        url = url.replace(" ", "%20")
- 
-                        # Create a cloudscraper session
-                        scraper = cloudscraper.create_scraper()
 
-                        # Send a GET request to download the PDF
+                        # Step 1: Handle viewer-style URL and extract actual PDF
+                        if "pdfweb.classx.co.in/pdfjs/web/viewer-new.html?file=" in url:
+                            parsed_url = urlparse(url)
+                            file_url = parse_qs(parsed_url.query).get("file", [None])[0]
+                            if file_url:
+                                url = unquote(file_url)
+                            else:
+                                await m.reply_text("❌ PDF link not found in viewer URL.")
+                                return
+
+                        # Step 2: Ensure spaces are encoded
+                        url = url.replace(" ", "%20")
+
+                        # Step 3: Create scraper session (Cloudflare-safe)
+                        scraper = cloudscraper.create_scraper()
                         response = scraper.get(url)
 
-                        # Check if the response status is OK
-                        if response.status_code == 200:
-                            # Write the PDF content to a file
-                            with open(f'{name}.pdf', 'wb') as file:
-                                file.write(response.content)
+                       # Step 4: Validate response
+                       if response.status_code == 200 and response.headers.get("Content-Type", "").lower().startswith("application/pdf"):
+                           # Step 5: Auto-generate safe filename from URL or fallback
+                           parsed = urlparse(url)
+                           filename = os.path.basename(parsed.path)
+                           filename = filename.split("?")[0]  # remove any query params
+                           filename = filename if filename.endswith(".pdf") else f"{name}.pdf"
 
-                            # Send the PDF document
-                            await asyncio.sleep(2)
-                            copy = await bot.send_document(chat_id=m.chat.id, document=f'{name}.pdf', caption=cc1)
-                            count += 1
+                           # Step 6: Save file
+                           with open(filename, 'wb') as file:
+                               file.write(response.content)
 
-                            # Remove the PDF file after sending
-                            os.remove(f'{name}.pdf')
-                        else:
-                            await m.reply_text(f"Failed to download PDF: {response.status_code} {response.reason}")
+                           # Step 7: Send document
+                           await asyncio.sleep(2)
+                           await bot.send_document(chat_id=m.chat.id, document=filename, caption=cc1)
+                           count += 1
 
-                    except FloodWait as e:
-                        await m.reply_text(str(e))
-                        await asyncio.sleep(2)  # Use asyncio.sleep for non-blocking sleep
-                        return  # Exit the function to avoid continuation
+                           # Step 8: Clean up
+                           os.remove(filename)
 
+                       else:
+                           await m.reply_text(f"❌ Failed to download PDF:\nStatus: {response.status_code} - {response.reason}\nType: {response.headers.get('Content-Type')}")
+
+                   except FloodWait as e:
+                       await m.reply_text(f"⏳ FloodWait: {e}")
+                       await asyncio.sleep(e.value)
+                       return
+
+                  except Exception as e:
+                      await m.reply_text(f"⚠️ Error while downloading PDF:\n`{str(e)}`")
+                      return
                 # Handling .ws URLs
                 elif ".ws" in url:
                     try:
