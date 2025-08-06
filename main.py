@@ -2381,13 +2381,10 @@ async def moni_handler(client: Client, m: Message):
                            await m.reply_text(f"❌ Failed to download PDF:\nStatus: {response.status_code} - {response.reason}\nType: {response.headers.get('Content-Type')}")
 
                    except FloodWait as e:
-                       await m.reply_text(f"⏳ FloodWait: {e}")
-                       await asyncio.sleep(e.value)
-                       return
-
-                   except Exception as e:
-                       await m.reply_text(f"⚠️ Error while downloading PDF:\n`{str(e)}`")
-                       continue
+                        await m.reply_text(str(e))
+                        await asyncio.sleep(2)  # Use asyncio.sleep for non-blocking sleep
+                        return  # Exit the function to avoid continuation
+                       
                 # Handling .ws URLs
                 elif ".ws" in url:
                     try:
