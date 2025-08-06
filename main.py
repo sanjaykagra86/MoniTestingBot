@@ -2336,7 +2336,8 @@ async def moni_handler(client: Client, m: Message):
                         time.sleep(2)
                         continue
                 
-                elif ".pdf" in url:
+                elif ".pdf" in url or "pdfweb.classx.co.in/pdfjs/web/viewer-new.html?file=" in url:
+                    # Handle PDF logic here
                     try:
                         await asyncio.sleep(2)
                         # Replace spaces with %20 in the URL
