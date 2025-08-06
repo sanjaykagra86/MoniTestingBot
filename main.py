@@ -2357,30 +2357,30 @@ async def moni_handler(client: Client, m: Message):
                         scraper = cloudscraper.create_scraper()
                         response = scraper.get(url)
 
-                       # Step 4: Validate response
-                       if response.status_code == 200 and response.headers.get("Content-Type", "").lower().startswith("application/pdf"):
-                           # Step 5: Auto-generate safe filename from URL or fallback
-                           parsed = urlparse(url)
-                           filename = os.path.basename(parsed.path)
-                           filename = filename.split("?")[0]  # remove any query params
-                           filename = filename if filename.endswith(".pdf") else f"{name}.pdf"
+                        # Step 4: Validate response
+                        if response.status_code == 200 and response.headers.get("Content-Type", "").lower().startswith("application/pdf"):
+                            # Step 5: Auto-generate safe filename from URL or fallback
+                            parsed = urlparse(url)
+                            filename = os.path.basename(parsed.path)
+                            filename = filename.split("?")[0]  # remove any query params
+                            filename = filename if filename.endswith(".pdf") else f"{name}.pdf"
 
-                           # Step 6: Save file
-                           with open(filename, 'wb') as file:
-                               file.write(response.content)
+                            # Step 6: Save file
+                            with open(filename, 'wb') as file:
+                                file.write(response.content)
 
-                           # Step 7: Send document
-                           await asyncio.sleep(2)
-                           await bot.send_document(chat_id=m.chat.id, document=filename, caption=cc1)
-                           count += 1
+                            # Step 7: Send document
+                            await asyncio.sleep(2)
+                            await bot.send_document(chat_id=m.chat.id, document=filename, caption=cc1)
+                            count += 1
 
-                           # Step 8: Clean up
-                           os.remove(filename)
+                            # Step 8: Clean up
+                            os.remove(filename)
 
-                       else:
-                           await m.reply_text(f"❌ Failed to download PDF:\nStatus: {response.status_code} - {response.reason}\nType: {response.headers.get('Content-Type')}")
+                        else:
+                            await m.reply_text(f"❌ Failed to download PDF:\nStatus: {response.status_code} - {response.reason}\nType: {response.headers.get('Content-Type')}")
 
-                   except FloodWait as e:
+                    except FloodWait as e:
                         await m.reply_text(str(e))
                         await asyncio.sleep(2)  # Use asyncio.sleep for non-blocking sleep
                         return  # Exit the function to avoid continuation
