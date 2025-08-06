@@ -2249,6 +2249,9 @@ async def moni_handler(client: Client, m: Message):
             elif "redtube.com" in url:
                 cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
 
+            elif "mydesi.sbs" in url:
+                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
+
             elif "tnaflix.com" in url:
                 cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
 
