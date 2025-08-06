@@ -2387,7 +2387,7 @@ async def moni_handler(client: Client, m: Message):
 
                    except Exception as e:
                        await m.reply_text(f"⚠️ Error while downloading PDF:\n`{str(e)}`")
-                       return
+                       continue
                 # Handling .ws URLs
                 elif ".ws" in url:
                     try:
