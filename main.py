@@ -2385,9 +2385,9 @@ async def moni_handler(client: Client, m: Message):
                        await asyncio.sleep(e.value)
                        return
 
-                  except Exception as e:
-                      await m.reply_text(f"⚠️ Error while downloading PDF:\n`{str(e)}`")
-                      return
+                   except Exception as e:
+                       await m.reply_text(f"⚠️ Error while downloading PDF:\n`{str(e)}`")
+                       return
                 # Handling .ws URLs
                 elif ".ws" in url:
                     try:
