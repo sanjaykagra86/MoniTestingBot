@@ -2336,12 +2336,12 @@ async def moni_handler(client: Client, m: Message):
                         time.sleep(2)
                         continue
                 
-                elif ".pdf" in url or "pdfweb.classx.co.in/pdfjs/web/viewer-new.html?file=" in url:
+                elif ".pdf" in url or "https://mozilla.github.io/pdf.js/web/viewer.html?file=" in url:
                     try:
                         await asyncio.sleep(2)
 
                         # Step 1: Handle viewer-style URL and extract actual PDF
-                        if "pdfweb.classx.co.in/pdfjs/web/viewer-new.html?file=" in url:
+                        if "https://mozilla.github.io/pdf.js/web/viewer.html?file=" in url:
                             parsed_url = urlparse(url)
                             file_url = parse_qs(parsed_url.query).get("file", [None])[0]
                             if file_url:
