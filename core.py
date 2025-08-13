@@ -181,43 +181,45 @@ async def extract_video_url(url):
         print(f"Error in extract_video_url: {e}")
         return None
 
-# helper.py
+#New Update... 10GB
 async def download_and_send_video(url, name, chat_id, bot, log_channel_id, accept_logs, caption, m):
     """
-    Downloads a video from a URL and sends it to the specified chat.
-    Handles encrypted video URLs differently if needed.
+    Streams a video from a URL and sends it directly to Telegram without saving it permanently to disk.
     """
     try:
-        # Check if the URL is for an encrypted video
-        if "encrypted" in url:
-            # Add specific handling for encrypted videos here if necessary
-            print("Handling encrypted video...")
-        
-        # Download the video
+        # Create a temporary file for streaming
+        with tempfile.NamedTemporaryFile(delete=False) as temp_file:
+            temp_path = temp_file.name
+
+        # Stream chunks from the URL into the temp file
         async with aiohttp.ClientSession() as session:
             async with session.get(url) as response:
                 if response.status == 200:
-                    video_data = await response.read()
-                    video_path = f"{name}.mp4"
-                    
-                    # Save video to a file
-                    with open(video_path, 'wb') as f:
-                        f.write(video_data)
-                    
-                    # Send the video to the user
-                    message = await bot.send_video(chat_id=chat_id, video=video_path, caption=caption)
-                    
-                    # Log the video to a specific channel if required
-                    if accept_logs == 1:
-                        file_id = message.video.file_id
-                        await bot.send_video(chat_id=log_channel_id, video=file_id, caption=caption)
-                    
-                    # Cleanup: Remove the video file after sending
-                    os.remove(video_path)
+                    async with aiofiles.open(temp_path, 'wb') as f:
+                        async for chunk in response.content.iter_chunked(4 * 1024 * 1024):  # 4 MB chunks
+                            await f.write(chunk)
                 else:
                     await m.reply_text(f"Failed to download video. Status code: {response.status}")
+                    os.remove(temp_path)
+                    return
+
+        # Send the video to Telegram
+        message = await bot.send_video(chat_id=chat_id, video=temp_path, caption=caption)
+
+        # Log the video to a specific channel if required
+        if accept_logs == 1:
+            file_id = message.video.file_id
+            await bot.send_video(chat_id=log_channel_id, video=file_id, caption=caption)
+
+        # Cleanup temporary file
+        os.remove(temp_path)
+
     except Exception as e:
         await m.reply_text(f"An error occurred: {str(e)}")
+        try:
+            os.remove(temp_path)
+        except:
+            pass
 
 async def download_video(url,cmd, name):
     download_cmd = f'{cmd} -R 25 --fragment-retries 25 --external-downloader aria2c --downloader-args "aria2c: -x 16 -j 32" --cookies youtube_cookies.txt'
