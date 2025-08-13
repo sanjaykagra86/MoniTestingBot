@@ -2185,7 +2185,10 @@ async def moni_handler(client: Client, m: Message):
 
             elif "m4uplay.com" in url:
                 cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
-    
+
+            elif "send.now" in url:
+                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
+      
             elif "gofile.io" in url:
                 cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
   
