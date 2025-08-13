@@ -222,8 +222,8 @@ async def download_and_send_video(url, name, chat_id, bot, log_channel_id, accep
             pass
 
 async def download_video(url,cmd, name):
-    download_cmd = f'{cmd} -R 25 --fragment-retries 25 --external-downloader aria2c --downloader-args "aria2c: -x 16 -j 32" --cookies youtube_cookies.txt'
-    global failed_counter  
+    download_cmd = f'{cmd} --extractor-args "generic:impersonate=chrome" -R 25 --fragment-retries 25 --external-downloader aria2c --downloader-args "aria2c: -x 16 -j 32" --cookies youtube_cookies.txt'
+    global failed_counter
     print(download_cmd)
     logging.info(download_cmd)
     k = subprocess.run(download_cmd, shell=True)
