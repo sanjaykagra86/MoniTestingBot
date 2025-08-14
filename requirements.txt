@@ -20,7 +20,7 @@ yt-dlp
 motor
 aiohttp
 aiofiles
-pytz
+yt-dlp[impersonate]
 ffmpeg
 umongo==3.1.0
 speedtest-cli
@@ -34,7 +34,6 @@ itsdangerous==2.0.1
 ffprobe
 youtube-dl
 mediainfo
-aria2
 pycurl
 bs4
 pytube
@@ -50,3 +49,5 @@ playwright
 undetected-chromedriver
 webdriver-manager
 pyjwt
+yt-dlp[impersonate]
+aria2
