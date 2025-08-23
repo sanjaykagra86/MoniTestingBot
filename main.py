@@ -34,6 +34,7 @@ from aiohttp import web
 from core import *
 from urllib.parse import urlparse, parse_qs
 from bs4 import BeautifulSoup
+from pyrogram.errors import MessageNotModified, FloodWait
 
 from playwright.async_api import async_playwright
 from selenium import webdriver
