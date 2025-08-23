@@ -736,14 +736,8 @@ async def text_to_txt(client, message: Message):
 
     # Check if the user is a premium user
     if not any(user[0] == user_id for user in subscription_data):
-        premium_button = InlineKeyboardMarkup([
-            [InlineKeyboardButton("🌟 Get Premium", callback_data="get_premium")]
-        ])
         await message.reply_text(
-            "🚫 **Premium Feature**\n\n"
-            "This feature is only available to premium users.\n\n"
-            "Upgrade to premium to unlock text-to-file conversion and other exclusive features!",
-            reply_markup=premium_button
+            "🚫 **You are not a premium user.**\n\n"           
         )
         return
 
