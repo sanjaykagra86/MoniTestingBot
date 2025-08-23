@@ -785,7 +785,7 @@ async def text_to_txt(client, message: Message):
         # Collect multiple messages until user sends /done or /cancel
         while True:
             try:
-                input_message = await client.listen(
+                input_message = await bot.listen(
                     message.chat.id, 
                     filters=filters.text | filters.forwarded,
                     timeout=300  # 5-minute timeout
@@ -864,7 +864,7 @@ async def text_to_txt(client, message: Message):
 
         # Wait for filename input
         try:
-            filename_input = await client.listen(message.chat.id, filters=filters.text, timeout=120)
+            filename_input = await bot.listen(message.chat.id, filters=filters.text, timeout=120)
         except asyncio.TimeoutError:
             if user_id in user_sessions:
                 del user_sessions[user_id]
@@ -970,7 +970,7 @@ async def handle_callbacks(client, callback_query):
         target_user_id = data.split("_")[2]
         if target_user_id == user_id and user_id in user_sessions:
             # Simulate sending /default command
-            await client.send_message(callback_query.message.chat.id, "/default")
+            await bot.send_message(callback_query.message.chat.id, "/default")
         await callback_query.answer("Using default filename...")
     
     elif data == "t2t_another":
