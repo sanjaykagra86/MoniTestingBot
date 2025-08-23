@@ -637,8 +637,7 @@ async def json_to_txt(client, message: Message):
     
 
 
-#===========t2t==========
-
+#===============t2t==============
 
 
 @bot.on_message(filters.command('t2t'))
@@ -723,263 +722,186 @@ async def text_to_txt(client, message: Message):
         )
 
 
-#=========/advt2t==========
-
-
 # Global dictionary to store user sessions
 user_sessions = {}
 
-@bot.on_message(filters.command('advt2t'))
+# ---------------- START COMMAND ---------------- #
+@bot.on_message(filters.command("AdvT2t"))
 async def text_to_txt(client, message: Message):
     user_id = str(message.from_user.id)
-    subscription_data = read_subscription_data()
 
-    # Check if the user is a premium user
-    if not any(user[0] == user_id for user in subscription_data):
-        await message.reply_text(
-            "🚫 **You are not a premium user.**\n\n"           
-        )
-        return
-
-    # Check if user already has an active session
     if user_id in user_sessions:
-        cancel_button = InlineKeyboardMarkup([
-            [InlineKeyboardButton("❌ Cancel Current Session", callback_data=f"cancel_session_{user_id}")]
-        ])
-        await message.reply_text(
-            "⚠️ **You already have an active session**\n\n"
-            "Please complete or cancel your current session before starting a new one.",
-            reply_markup=cancel_button
+        return await message.reply_text(
+            "⚠️ <b>Active session already running!</b>\n\n"
+            "👉 Type <code>/done</code> to finish\n"
+            "👉 Or <code>/cancel</code> to abort.",
+            parse_mode="html"
         )
-        return
 
-    # Initialize user session - FIXED: Use datetime correctly
+    # Naya session
     user_sessions[user_id] = {
-        'text_parts': [],
-        'status': 'collecting',
-        'start_time': datetime.now(),
-        'message_id': message.id
+        "text_parts": [],
+        "status": "collecting",
+        "progress_msg": None
     }
 
-    # Welcome message with instructions
-    welcome_msg = await message.reply_text(
-        "🎉 **Welcome to the Enhanced Text to TXT Converter!**\n\n"
-        "📝 **How to use:**\n"
-        "• Send me the text you want to convert\n"
-        "• You can send multiple messages\n"
-        "• When finished, type /done to proceed\n"
-        "• Type /cancel at any time to abort\n\n"
-        "⚡ **Features:**\n"
-        "• Custom file naming\n"
-        "• Text formatting preservation\n"
-        "• Support for large texts\n\n"
-        "💡 **Tip:** You can forward messages with text to me too!",
+    # First welcome message
+    progress = await message.reply_text(
+        "✨ <b>Advanced Text → TXT Converter</b>\n\n"
+        "📝 <b>Instructions:</b>\n"
+        "• Send me multiple text messages\n"
+        "• Type <code>/done</code> when finished\n"
+        "• Type <code>/cancel</code> to abort\n\n"
+        "🚀 Start sending your text now...",
+        parse_mode="html",
         reply_markup=InlineKeyboardMarkup([
             [InlineKeyboardButton("❌ Cancel", callback_data=f"cancel_session_{user_id}")]
         ])
     )
-    
-    user_sessions[user_id]['welcome_msg_id'] = welcome_msg.id
 
-    try:
-        # Collect multiple messages until user sends /done or /cancel
-        while True:
-            try:
-                input_message = await bot.listen(
-                    message.chat.id, 
-                    filters=filters.text | filters.forwarded,
-                    timeout=300  # 5-minute timeout
-                )
-            except asyncio.TimeoutError:
-                # Clear session if user doesn't respond
-                if user_id in user_sessions:
-                    del user_sessions[user_id]
-                await message.reply_text(
-                    "⏰ **Session timed out**\n\n"
-                    "You didn't send any text for 5 minutes. Session has been canceled."
-                )
-                return
+    user_sessions[user_id]["progress_msg"] = progress
 
-            # Check if user wants to cancel
-            if input_message.text and input_message.text.lower() in ['/cancel', '/abort']:
-                if user_id in user_sessions:
-                    del user_sessions[user_id]
-                await input_message.reply_text("❌ **Operation canceled.**")
-                return
+# ---------------- COLLECT TEXT ---------------- #
+@bot.on_message(filters.text & ~filters.command(["AdvT2t", "done", "cancel", "default"]))
+async def collect_text(client, message: Message):
+    user_id = str(message.from_user.id)
+    if user_id in user_sessions and user_sessions[user_id]["status"] == "collecting":
+        user_sessions[user_id]["text_parts"].append(message.text.strip())
+        count = len(user_sessions[user_id]["text_parts"])
 
-            # Check if user is done
-            if input_message.text and input_message.text.lower() in ['/done', '/finish']:
-                break
-
-            # Handle forwarded messages
-            if input_message.forward_from or input_message.forward_sender_name or input_message.forward_from_chat:
-                if input_message.text:
-                    user_sessions[user_id]['text_parts'].append(input_message.text.strip())
-                    await input_message.reply_text("✅ **Forwarded text added!** Send more text or type /done when finished.")
-                else:
-                    await input_message.reply_text("❌ **No text found in forwarded message.** Please send text only.")
-                continue
-
-            # Add text to collection
-            if input_message.text:
-                user_sessions[user_id]['text_parts'].append(input_message.text.strip())
-                
-                # Show progress
-                count = len(user_sessions[user_id]['text_parts'])
-                try:
-                    await welcome_msg.edit_text(
-                        f"✅ **Received {count} message{'s' if count != 1 else ''}**\n\n"
-                        "Keep sending more text or type /done when finished.\n"
-                        "Type /cancel to abort the operation.",
-                        reply_markup=InlineKeyboardMarkup([
-                            [InlineKeyboardButton("✅ Done", callback_data=f"done_{user_id}"),
-                             InlineKeyboardButton("❌ Cancel", callback_data=f"cancel_session_{user_id}")]
-                        ])
-                    )
-                except (MessageNotModified, FloodWait):
-                    pass
-            else:
-                await input_message.reply_text("❌ **Please send text only.** Files and media are not supported.")
-
-        # Check if we have any text
-        if not user_sessions[user_id]['text_parts']:
-            del user_sessions[user_id]
-            await message.reply_text("❌ **No text received.** Operation canceled.")
-            return
-
-        # Ask for filename
-        filename_msg = await message.reply_text(
-            "📝 **Please provide a name for your text file**\n\n"
-            "• Only letters, numbers, hyphens, and underscores are allowed\n"
-            "• The .txt extension will be added automatically\n"
-            "• Or press /default to use the default name (text_document)\n\n"
-            "💡 **Examples:** my_notes, important-text, document1",
-            reply_markup=InlineKeyboardMarkup([
-                [InlineKeyboardButton("🔤 Use Default Name", callback_data=f"default_name_{user_id}")]
-            ])
-        )
-        
-        user_sessions[user_id]['status'] = 'naming'
-        user_sessions[user_id]['filename_msg_id'] = filename_msg.id
-
-        # Wait for filename input
+        # Update progress message instead of sending new one
         try:
-            filename_input = await bot.listen(message.chat.id, filters=filters.text, timeout=120)
-        except asyncio.TimeoutError:
-            if user_id in user_sessions:
-                del user_sessions[user_id]
-            await message.reply_text("⏰ **Filename input timed out.** Operation canceled.")
-            return
+            await user_sessions[user_id]["progress_msg"].edit_text(
+                f"✅ <b>{count} message{'s' if count>1 else ''} collected!</b>\n\n"
+                "👉 Keep sending more...\n"
+                "👉 Or type <code>/done</code> when finished\n"
+                "👉 Or type <code>/cancel</code> to abort",
+                parse_mode="html",
+                reply_markup=InlineKeyboardMarkup([
+                    [InlineKeyboardButton("✅ Done", callback_data=f"done_{user_id}"),
+                     InlineKeyboardButton("❌ Cancel", callback_data=f"cancel_session_{user_id}")]
+                ])
+            )
+        except:
+            pass
 
-        # Handle default name request
-        if filename_input.text and filename_input.text.lower() in ['/default', 'default']:
+# ---------------- FINISH ---------------- #
+@bot.on_message(filters.command("done"))
+async def finish_collecting(client, message: Message):
+    user_id = str(message.from_user.id)
+
+    if user_id not in user_sessions or not user_sessions[user_id]["text_parts"]:
+        return await message.reply_text(
+            "⚠️ <b>No active session or no text found.</b>\n"
+            "Start again with <code>/AdvT2t</code>",
+            parse_mode="html"
+        )
+
+    await message.reply_text(
+        "📝 <b>Please provide a file name</b>\n\n"
+        "• Allowed: letters, numbers, hyphen, underscore\n"
+        "• Extension <code>.txt</code> auto-added\n"
+        "• Type <code>/default</code> to use <i>text_document</i>",
+        parse_mode="html",
+        reply_markup=InlineKeyboardMarkup([
+            [InlineKeyboardButton("🔤 Use Default Name", callback_data=f"default_name_{user_id}")]
+        ])
+    )
+    user_sessions[user_id]["status"] = "naming"
+
+# ---------------- FILE NAME ---------------- #
+@bot.on_message(filters.text & ~filters.command(["AdvT2t", "done", "cancel", "default"]))
+async def get_filename(client, message: Message):
+    user_id = str(message.from_user.id)
+    if user_id in user_sessions and user_sessions[user_id]["status"] == "naming":
+        custom_file_name = re.sub(r"[^\w\-_\.]", "_", message.text.strip())
+        if not custom_file_name:
             custom_file_name = "text_document"
         else:
-            # Sanitize filename
-            custom_file_name = re.sub(r'[^\w\-_\.]', '_', filename_input.text.strip())
-            if not custom_file_name:
-                custom_file_name = "text_document"
-            else:
-                # Ensure filename isn't too long
-                custom_file_name = custom_file_name[:50]
+            custom_file_name = custom_file_name[:50]
 
-        # Create downloads directory if it doesn't exist
-        os.makedirs("downloads", exist_ok=True)
-        
-        # Generate a unique filename to avoid overwrites
-        base_name = custom_file_name
-        counter = 1
-        while os.path.exists(os.path.join("downloads", f"{custom_file_name}.txt")):
-            custom_file_name = f"{base_name}_{counter}"
-            counter += 1
+        await save_and_send_file(client, message, user_id, custom_file_name)
 
-        # Combine all text parts
-        text_data = "\n".join(user_sessions[user_id]['text_parts'])
-        
-        # Save to file
-        txt_file = os.path.join("downloads", f'{custom_file_name}.txt')
-        with open(txt_file, 'w', encoding="utf-8") as f:
-            f.write(text_data)
-        
-        # Get file stats
-        file_size = os.path.getsize(txt_file)
-        line_count = text_data.count('\n') + 1 if text_data else 0
-        char_count = len(text_data)
-        
-        # Format file size for display
-        if file_size < 1024:
-            size_str = f"{file_size} bytes"
-        elif file_size < 1024*1024:
-            size_str = f"{file_size/1024:.1f} KB"
-        else:
-            size_str = f"{file_size/(1024*1024):.1f} MB"
+@bot.on_message(filters.command("default"))
+async def use_default_name(client, message: Message):
+    user_id = str(message.from_user.id)
+    if user_id in user_sessions and user_sessions[user_id]["status"] == "naming":
+        await save_and_send_file(client, message, user_id, "text_document")
 
-        # Send the file with detailed information - FIXED: Use datetime correctly
-        await message.reply_document(
-            document=txt_file,
-            caption=(
-                f"✅ **Text File Created Successfully!**\n\n"
-                f"📁 **File Name:** `{custom_file_name}.txt`\n"
-                f"📊 **Size:** {size_str}\n"
-                f"📈 **Lines:** {line_count}\n"
-                f"🔢 **Characters:** {char_count}\n\n"
-                f"🕒 **Generated at:** {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}"
-            ),
-            reply_markup=InlineKeyboardMarkup([
-                [InlineKeyboardButton("🔄 Create Another", callback_data="t2t_another")]
-            ])
-        )
+# ---------------- CANCEL ---------------- #
+@bot.on_message(filters.command("cancel"))
+async def cancel_collecting(client, message: Message):
+    user_id = str(message.from_user.id)
+    if user_id in user_sessions:
+        del user_sessions[user_id]
+        await message.reply_text("❌ <b>Session canceled.</b>", parse_mode="html")
+    else:
+        await message.reply_text("⚠️ <b>No active session.</b>", parse_mode="html")
 
-        # Clean up
-        os.remove(txt_file)
-        if user_id in user_sessions:
-            del user_sessions[user_id]
+# ---------------- SAVE & SEND FILE ---------------- #
+async def save_and_send_file(client, message, user_id, custom_file_name):
+    text_data = "\n".join(user_sessions[user_id]["text_parts"])
+    os.makedirs("downloads", exist_ok=True)
 
-    except Exception as e:
-        # Clean up session on error
-        if user_id in user_sessions:
-            del user_sessions[user_id]
-        
-        await message.reply_text(
-            f"❌ **An error occurred:** {str(e)}\n\n"
-            "Please try again or contact support if the problem persists."
-        )
+    file_path = os.path.join("downloads", f"{custom_file_name}.txt")
+    with open(file_path, "w", encoding="utf-8") as f:
+        f.write(text_data)
 
-# Handler for callback queries
+    file_size = os.path.getsize(file_path)
+    line_count = text_data.count("\n") + 1
+    char_count = len(text_data)
+
+    if file_size < 1024:
+        size_str = f"{file_size} bytes"
+    elif file_size < 1024 * 1024:
+        size_str = f"{file_size/1024:.1f} KB"
+    else:
+        size_str = f"{file_size/(1024*1024):.1f} MB"
+
+    await message.reply_document(
+        document=file_path,
+        caption=(
+            "📄 <b>Text File Created Successfully!</b>\n\n"
+            f"📁 <b>Name:</b> <code>{custom_file_name}.txt</code>\n"
+            f"📊 <b>Size:</b> {size_str}\n"
+            f"📈 <b>Lines:</b> {line_count}\n"
+            f"🔢 <b>Characters:</b> {char_count}\n"
+            f"🕒 <b>Generated:</b> {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}"
+        ),
+        parse_mode="html",
+        reply_markup=InlineKeyboardMarkup([
+            [InlineKeyboardButton("🔄 New Conversion", callback_data="AdvT2t_another")]
+        ])
+    )
+
+    os.remove(file_path)
+    del user_sessions[user_id]
+
+# ---------------- CALLBACK HANDLERS ---------------- #
 @bot.on_callback_query()
 async def handle_callbacks(client, callback_query):
     user_id = str(callback_query.from_user.id)
     data = callback_query.data
-    
+
     if data.startswith("cancel_session_"):
-        target_user_id = data.split("_")[2]
-        if target_user_id == user_id:
-            if user_id in user_sessions:
-                del user_sessions[user_id]
-            await callback_query.message.edit_text("❌ **Operation canceled.**")
+        if user_id in user_sessions:
+            del user_sessions[user_id]
+        await callback_query.message.edit_text("❌ <b>Operation canceled.</b>", parse_mode="html")
         await callback_query.answer()
-    
+
     elif data.startswith("done_"):
-        target_user_id = data.split("_")[1]
-        if target_user_id == user_id and user_id in user_sessions:
-            # Simulate sending /done command
+        if user_id in user_sessions:
             await client.send_message(callback_query.message.chat.id, "/done")
-        await callback_query.answer("Processing your request...")
-    
+        await callback_query.answer("Processing...")
+
     elif data.startswith("default_name_"):
-        target_user_id = data.split("_")[2]
-        if target_user_id == user_id and user_id in user_sessions:
-            # Simulate sending /default command
-            await bot.send_message(callback_query.message.chat.id, "/default")
+        if user_id in user_sessions:
+            await client.send_message(callback_query.message.chat.id, "/default")
         await callback_query.answer("Using default filename...")
-    
-    elif data == "t2t_another":
-        await callback_query.message.reply_text("Starting a new text conversion...")
-        await text_to_txt(client, callback_query.message)
+
+    elif data == "AdvT2t_another":
+        await callback_query.message.reply_text("🔄 <b>Start a new conversion with</b> <code>/AdvT2t</code>", parse_mode="html")
         await callback_query.answer()
-    
-    elif data == "get_premium":
-        await callback_query.answer("Premium features information coming soon!", show_alert=True)
 
 
 
