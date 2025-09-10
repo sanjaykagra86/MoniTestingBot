@@ -1,1 +1,1 @@
-worker: gunicorn app:app & python main.py
+web: gunicorn main:app & python main.py
