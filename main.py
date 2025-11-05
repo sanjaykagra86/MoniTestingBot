@@ -18,8 +18,6 @@ import html
 import wget
 import youtube_dl
 
-from datetime import datetime
-from urllib.parse import quote
 from pytube import Playlist
 from yt_dlp import YoutubeDL
 import yt_dlp as youtube_dl
@@ -34,7 +32,6 @@ from aiohttp import web
 from core import *
 from urllib.parse import urlparse, parse_qs
 from bs4 import BeautifulSoup
-from pyrogram.errors import MessageNotModified, FloodWait
 
 from playwright.async_api import async_playwright
 from selenium import webdriver
@@ -637,7 +634,7 @@ async def json_to_txt(client, message: Message):
     
 
 
-#===============t2t==============
+#============t2t==========
 
 
 @bot.on_message(filters.command('t2t'))
@@ -652,40 +649,25 @@ async def text_to_txt(client, message: Message):
         )
         return
 
-    # Inform the user
+    # Inform the user to send the text data and its desired file name
     await message.reply_text(
         "🎉 **Welcome to the Text to .txt Converter!**\n\n"
         "Please send the **text** you want to convert into a `.txt` file.\n\n"
-        "👉 You can send multiple messages if your text is long.\n"
-        "👉 When you are done, type **/done**."
+        "Afterward, provide the **file name** you prefer for the .txt file (without extension)."
     )
 
     try:
-        collected_text = []
+        # Wait for the user to send the text data
+        input_message: Message = await bot.listen(message.chat.id)
 
-        # Collect multiple messages until user sends /done
-        while True:
-            input_message: Message = await bot.listen(message.chat.id)
-
-            if input_message.text == "/done":
-                break
-
-            if not input_message.text:
-                await message.reply_text(
-                    "🚨 **Error**: Please send valid text data."
-                )
-                continue
-
-            collected_text.append(input_message.text.strip())
-
-        # Merge all parts
-        text_data = "\n".join(collected_text)
-
-        if not text_data:
+        # Ensure the message contains text
+        if not input_message.text:
             await message.reply_text(
-                "🚨 **Error**: No text received."
+                "🚨 **Error**: Please send valid text data to convert into a `.txt` file."
             )
             return
+
+        text_data = input_message.text.strip()
 
         # Ask the user for the custom file name
         await message.reply_text(
@@ -696,17 +678,21 @@ async def text_to_txt(client, message: Message):
 
         # Wait for the custom file name input
         file_name_input: Message = await bot.listen(message.chat.id)
-        custom_file_name = file_name_input.text.strip() if file_name_input.text else "output"
+        custom_file_name = file_name_input.text.strip()
+
+        # If the user didn't provide a name, use the default one
+        if not custom_file_name:
+            custom_file_name = "output"
 
         await file_name_input.delete(True)
 
         # Create and save the .txt file with the custom name
         txt_file = os.path.join("downloads", f'{custom_file_name}.txt')
         os.makedirs(os.path.dirname(txt_file), exist_ok=True)  # Ensure the directory exists
-        with open(txt_file, 'w', encoding="utf-8") as f:
+        with open(txt_file, 'w') as f:
             f.write(text_data)
 
-        # Send the generated text file
+        # Send the generated text file to the user with a pretty caption
         await message.reply_document(
             document=txt_file,
             caption=f"🎉 **Here is your text file**: `{custom_file_name}.txt`\n\n"
@@ -717,14 +703,14 @@ async def text_to_txt(client, message: Message):
         os.remove(txt_file)
 
     except Exception as e:
+        # In case of any error, send a generic error message
         await message.reply_text(
             f"🚨 **An unexpected error occurred**: {str(e)}.\nPlease try again or contact support if the issue persists."
         )
 
 
 
-
-#=============/E2t=============
+#=============/E2t===============
 
 
 
@@ -2031,7 +2017,7 @@ async def moni_handler(client: Client, m: Message):
     else:
         b_name = raw_text0
         
-    await editable.edit("∝ 𝐄𝐧𝐭𝐞𝐫 𝐄𝐞𝐬𝐨𝐥𝐮𝐭𝐢𝐨𝐧 🎬\n☞ 144,240,360,480,720,1080,1440,2160,4320\nPlease Choose Quality")
+    await editable.edit("∝ 𝐄𝐧𝐭𝐞𝐫 𝐄𝐞𝐬𝐨𝐥𝐮𝐭𝐢𝐨𝐧 🎬\n☞ 144,240,360,480,720,1080\nPlease Choose Quality")
     input2: Message = await bot.listen(editable.chat.id)
     raw_text2 = input2.text
     await input2.delete(True)
@@ -2047,17 +2033,11 @@ async def moni_handler(client: Client, m: Message):
         elif raw_text2 == "720":
             res = "1280x720"
         elif raw_text2 == "1080":
-            res = "1920x1080"
-        elif raw_text2 == "1440":  # 2K
-            res = "2560x1440"
-        elif raw_text2 == "2160":  # 4K
-            res = "3840x2160"
-        elif raw_text2 == "4320":  # 8K
-            res = "7680x4320"
-        else:
+            res = "1920x1080" 
+        else: 
             res = "UN"
     except Exception:
-        res = "UN"
+            res = "UN"
     
     
     await editable.edit("**Do you want to enable hyperlink mode? Send `yes` for hyperlink or `no` for plain text.**")
@@ -2078,7 +2058,7 @@ async def moni_handler(client: Client, m: Message):
     await input_name.delete()
 
     # Default values
-    default_url = "https://t.me/addlist/WLEOw31Nowo4MzY1"
+    default_url = "https://t.me/Delhi_Police_Combo_2025_Rwa"
     default_name = "A Broken Guy 💔🥀"  # Default name if user types 'de' or 'De'
 
     # Final credit generation
@@ -2175,19 +2155,6 @@ async def moni_handler(client: Client, m: Message):
             if "streamtape.to" in url:
                 cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
 
-           
-            if "https://appxapi-af3062f1d56e.herokuapp.com/stream?url=" in url:
-                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
-
-            if "https://mystudyhub.shop/RWA/watch.php?url=" in url:
-                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
-
-            if "https://web.mystudyhub.site/RWA/watch.php?url=" in url:
-                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
-
-            if "https://mystudyhub.site/RWA/watch.php?url=" in url:
-                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
-
             elif "cdnamz.me" in url:
                 # Replace these with your actual values
                 user_agent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
@@ -2198,10 +2165,7 @@ async def moni_handler(client: Client, m: Message):
 
             elif "m4uplay.com" in url:
                 cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
-
-            elif "send.now" in url:
-                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
-      
+    
             elif "gofile.io" in url:
                 cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
   
@@ -2278,9 +2242,6 @@ async def moni_handler(client: Client, m: Message):
             elif "redtube.com" in url:
                 cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
 
-            elif "mydesi.sbs" in url:
-                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
-
             elif "tnaflix.com" in url:
                 cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
 
@@ -2321,19 +2282,21 @@ async def moni_handler(client: Client, m: Message):
                     cmd = f'yt-dlp --cookies "{INSTAGRAM_COOKIES_PATH}" -o "{name}.mp4" "{url}"'
                     subprocess.run(cmd, shell=True)
                
-            # Format selector
-            if "youtube" in url or "youtu.be" in url:
-                ytf = f"bv[height<={raw_text2}][ext=mp4]+ba[ext=m4a]/b[height<={raw_text2}][ext=mp4]"
-            elif "embed" in url:
-                ytf = f"bestvideo[height<={raw_text2}]+bestaudio/best[height<={raw_text2}]"
+            if "youtu" in url:
+                ytf = f"b[height<={raw_text2}][ext=mp4]/bv[height<={raw_text2}][ext=mp4]+ba[ext=m4a]/b[ext=mp4]"
             else:
                 ytf = f"b[height<={raw_text2}]/bv[height<={raw_text2}]+ba/b/bv+ba"
-
-            # Command builder
+            
             if "jw-prod" in url:
                 cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
-            elif "youtube" in url or "youtu.be" in url:
+
+            if "embed" in url:
+                ytf = f"bestvideo[height<={raw_text2}]+bestaudio/best[height<={raw_text2}]"
+                cmd = f'yt-dlp -f "{ytf}" "{url}" -o "{name}.mp4"'
+           
+            elif "youtube.com" in url or "youtu.be" in url:
                 cmd = f'yt-dlp --cookies "{COOKIES_FILE_PATH}" -f "{ytf}" "{url}" -o "{name}.mp4"'
+
             else:
                 cmd = f'yt-dlp -f "{ytf}" "{url}" -o "{name}.mp4"'
         
@@ -2356,55 +2319,39 @@ async def moni_handler(client: Client, m: Message):
                         time.sleep(2)
                         continue
                 
-                elif ".pdf" in url or "https://mozilla.github.io/pdf.js/web/viewer.html?file=" in url:
+                elif ".pdf" in url:
                     try:
                         await asyncio.sleep(2)
-
-                        # Step 1: Handle viewer-style URL and extract actual PDF
-                        if "https://mozilla.github.io/pdf.js/web/viewer.html?file=" in url:
-                            parsed_url = urlparse(url)
-                            file_url = parse_qs(parsed_url.query).get("file", [None])[0]
-                            if file_url:
-                                url = unquote(file_url)
-                            else:
-                                await m.reply_text("❌ PDF link not found in viewer URL.")
-                                return
-
-                        # Step 2: Ensure spaces are encoded
+                        # Replace spaces with %20 in the URL
                         url = url.replace(" ", "%20")
-
-                        # Step 3: Create scraper session (Cloudflare-safe)
+ 
+                        # Create a cloudscraper session
                         scraper = cloudscraper.create_scraper()
+
+                        # Send a GET request to download the PDF
                         response = scraper.get(url)
 
-                        # Step 4: Validate response
-                        if response.status_code == 200 and response.headers.get("Content-Type", "").lower().startswith("application/pdf"):
-                            # Step 5: Auto-generate safe filename from URL or fallback
-                            parsed = urlparse(url)
-                            filename = os.path.basename(parsed.path)
-                            filename = filename.split("?")[0]  # remove any query params
-                            filename = filename if filename.endswith(".pdf") else f"{name}.pdf"
-
-                            # Step 6: Save file
-                            with open(filename, 'wb') as file:
+                        # Check if the response status is OK
+                        if response.status_code == 200:
+                            # Write the PDF content to a file
+                            with open(f'{name}.pdf', 'wb') as file:
                                 file.write(response.content)
 
-                            # Step 7: Send document
+                            # Send the PDF document
                             await asyncio.sleep(2)
-                            await bot.send_document(chat_id=m.chat.id, document=filename, caption=cc1)
+                            copy = await bot.send_document(chat_id=m.chat.id, document=f'{name}.pdf', caption=cc1)
                             count += 1
 
-                            # Step 8: Clean up
-                            os.remove(filename)
-
+                            # Remove the PDF file after sending
+                            os.remove(f'{name}.pdf')
                         else:
-                            await m.reply_text(f"❌ Failed to download PDF:\nStatus: {response.status_code} - {response.reason}\nType: {response.headers.get('Content-Type')}")
+                            await m.reply_text(f"Failed to download PDF: {response.status_code} {response.reason}")
 
                     except FloodWait as e:
                         await m.reply_text(str(e))
                         await asyncio.sleep(2)  # Use asyncio.sleep for non-blocking sleep
                         return  # Exit the function to avoid continuation
-                       
+
                 # Handling .ws URLs
                 elif ".ws" in url:
                     try:
