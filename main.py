@@ -335,7 +335,7 @@ async def txt_to_html_command(client: bot, message: Message):
 
 
 # Define directories
-BASE_DIR = os.path.dirname(os.path.abspath(file))  
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DOWNLOAD_DIR = os.path.join(BASE_DIR, "downloads")  # Original file storage
 UPLOAD_DIR = os.path.join(BASE_DIR, "uploads")  # Modified file storage
 
