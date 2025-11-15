@@ -2185,8 +2185,8 @@ async def moni_handler(client: Client, m: Message):
     await input_name.delete()
 
     # Default values
-    default_url = "https://t.me/Delhi_Police_Combo_2025_Rwa"
-    default_name = "A Broken Guy 💔🥀"  # Default name if user types 'de' or 'De'
+    default_url = "https://t.me/addlist/WLEOw31Nowo4MzY1"
+    default_name = "<u><b>A Broken Guy 💔🥀</b></u>"  # Default name if user types 'de' or 'De'
 
     # Final credit generation
     if hyperlink_response == 'yes':
