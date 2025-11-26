@@ -39,7 +39,7 @@ def service_stats():
         "requests_served": request_count,
         "service_name": "Video Downloader API",
         "version": "2.0.0",
-        "developer": "SudoR2spr",
+        "developer": "SANJAY KAGRA",
         "last_auto_ping": last_auto_ping,
         "status": "active"
     }
@@ -63,7 +63,7 @@ def home():
     return jsonify({
         "message": "Video Downloader API Online ✔️",
         "version": "2.0.0",
-        "developer": "SudoR2spr",
+        "developer": "SANJAY KAGRA",
         "endpoints": {
             "/health": "Service health check",
             "/stats": "Detailed statistics",
@@ -103,15 +103,15 @@ def info():
         "service": "Video Downloader API",
         "description": "High-speed video downloader service",
         "version": "2.0.0",
-        "maintainer": "SudoR2spr",
+        "maintainer": "SANJAY KAGRA",
         "features": [
             "high_speed_downloads",
             "multiple_formats_support",
             "secure_processing",
             "real_time_conversion"
         ],
-        "repository": "https://github.com/SudoR2spr",
-        "telegram": "https://telegram.me/teraboxdownloader_file"
+        "repository": "https://github.com/SanjayKagra86",
+        "telegram": "https://telegram.me/Moni_Uploader_3bot"
     })
 
 @app.route('/time')
