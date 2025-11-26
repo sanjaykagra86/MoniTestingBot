@@ -55,7 +55,7 @@ def check_sleep_mode():
 @app.before_request
 def track_requests():
     global request_count
-    request_count += 1():
+    request_count += 1
     global request_count
     request_count += 1
 
