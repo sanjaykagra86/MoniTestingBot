@@ -1,5 +1,7 @@
 from flask import Flask, jsonify
 import time
+import threading
+import requests
 
 app = Flask(__name__)
 
@@ -7,11 +9,27 @@ app = Flask(__name__)
 start_time = time.time()
 request_count = 0
 bot_sleeping = False  # Sleep mode flag
-start_time = time.time()
-request_count = 0
+last_auto_ping = None
+
+# Auto PING function every 10 minutes
+AUTO_PING_URL = "https://progressive-helga-sanju-txt-to-video-bot-fef318fe.koyeb.app/ping"
+PING_INTERVAL = 600  # 10 minutes
+
+def auto_ping_loop():
+    global last_auto_ping
+    while True:
+        try:
+            r = requests.get(AUTO_PING_URL)
+            last_auto_ping = time.ctime()
+            print("Auto-Ping Sent:", last_auto_ping)
+        except Exception as e:
+            print("Auto-Ping Error:", e)
+        time.sleep(PING_INTERVAL)
+
+threading.Thread(target=auto_ping_loop, daemon=True).start()
 
 # Utility function for service stats
-def service_stats():
+def service_stats()():
     uptime = time.time() - start_time
     return {
         "uptime": {
