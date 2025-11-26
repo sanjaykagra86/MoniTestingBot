@@ -29,7 +29,7 @@ def auto_ping_loop():
 threading.Thread(target=auto_ping_loop, daemon=True).start()
 
 # Utility function for service stats
-def service_stats()():
+def service_stats():
     uptime = time.time() - start_time
     return {
         "uptime": {
