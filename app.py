@@ -37,10 +37,11 @@ def service_stats():
             "hours": round(uptime / 3600, 4)
         },
         "requests_served": request_count,
-        "service_name": "Advanced Flask Service",
-        "version": "3.0.0",
-        "developer": "Sanjay Kagra",
-        "last_auto_ping": last_auto_ping
+        "service_name": "Video Downloader API",
+        "version": "2.0.0",
+        "developer": "SudoR2spr",
+        "last_auto_ping": last_auto_ping,
+        "status": "active"
     }
 
 @app.before_request
@@ -59,11 +60,30 @@ def track_requests():
 
 @app.route('/')
 def home():
-    return "Service Online ✔️ — Updated Version"
+    return jsonify({
+        "message": "Video Downloader API Online ✔️",
+        "version": "2.0.0",
+        "developer": "SudoR2spr",
+        "endpoints": {
+            "/health": "Service health check",
+            "/stats": "Detailed statistics",
+            "/ping": "Ping service",
+            "/info": "Service information",
+            "/time": "Current time",
+            "/meta": "Technical metadata",
+            "/sleep": "Put service to sleep",
+            "/wake": "Wake up service"
+        }
+    })
 
 @app.route('/health')
 def health():
-    return jsonify({"status": "healthy", "details": service_stats()})
+    return jsonify({
+        "status": "healthy", 
+        "service": "Video Downloader",
+        "timestamp": time.time(),
+        "details": service_stats()
+    })
 
 @app.route('/stats')
 def stats():
@@ -71,14 +91,27 @@ def stats():
 
 @app.route('/ping')
 def ping():
-    return jsonify({"response": "pong", "timestamp": time.time()})
+    return jsonify({
+        "response": "pong", 
+        "timestamp": time.time(),
+        "service": "Video Downloader API"
+    })
 
 @app.route('/info')
 def info():
     return jsonify({
-        "service": "Flask Monitoring API",
-        "features": ["health-check", "uptime", "request counter", "ping", "detailed stats"],
-        "maintainer": "Sanjay Kagra"
+        "service": "Video Downloader API",
+        "description": "High-speed video downloader service",
+        "version": "2.0.0",
+        "maintainer": "SudoR2spr",
+        "features": [
+            "high_speed_downloads",
+            "multiple_formats_support",
+            "secure_processing",
+            "real_time_conversion"
+        ],
+        "repository": "https://github.com/SudoR2spr",
+        "telegram": "https://telegram.me/teraboxdownloader_file"
     })
 
 @app.route('/time')
@@ -86,7 +119,8 @@ def time_now():
     return jsonify({
         "epoch": time.time(),
         "readable": time.ctime(),
-        "timezone": "UTC"
+        "timezone": "UTC",
+        "timestamp": time.time()
     })
 
 @app.route('/meta')
@@ -94,20 +128,41 @@ def meta():
     return jsonify({
         "python_version": "3.x",
         "framework": "Flask",
-        "environment": "production-ready"
+        "environment": "production",
+        "api_version": "2.0.0",
+        "supported_protocols": ["HTTP", "HTTPS"],
+        "encoding": "UTF-8"
     })
 
 @app.route('/sleep')
 def sleep_bot():
     global bot_sleeping
     bot_sleeping = True
-    return jsonify({"status": "sleeping", "message": "Bot is now in sleep mode 😴"})
+    return jsonify({
+        "status": "sleeping", 
+        "message": "Service is now in sleep mode 😴",
+        "timestamp": time.time()
+    })
 
 @app.route('/wake')
 def wake_bot():
     global bot_sleeping
     bot_sleeping = False
-    return jsonify({"status": "awake", "message": "Bot is now awake 😁🔥"})
+    return jsonify({
+        "status": "awake", 
+        "message": "Service is now awake and active 😁🔥",
+        "timestamp": time.time()
+    })
+
+@app.route('/status')
+def status():
+    return jsonify({
+        "service": "Video Downloader",
+        "status": "active" if not bot_sleeping else "sleeping",
+        "uptime_seconds": round(time.time() - start_time, 2),
+        "total_requests": request_count,
+        "last_updated": time.ctime()
+    })
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=8080)
