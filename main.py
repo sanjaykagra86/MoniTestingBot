@@ -2113,11 +2113,13 @@ async def moni_handler(client: Client, m: Message):
 
         for line in lines:
             line = line.strip()
-            if line:
-                link = line.split("://", 1)
-                if len(link) > 1:
-                    links.append(link)
-                    
+
+            if ("http://" in line or "https://" in line or
+                "http%3A%2F%2F" in line or "https%3A%2F%2F" in line):
+
+                parts = line.split("://", 1)  # original URLs ke liye
+                links.append(line)            # encoded wale direct count
+
         os.remove(x)
         print(len(links))
 
