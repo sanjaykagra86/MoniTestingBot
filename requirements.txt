@@ -50,3 +50,5 @@ webdriver-manager
 pyjwt
 yt-dlp[impersonate]
 aria2
+supabase>=2.0.0
+Pillow
