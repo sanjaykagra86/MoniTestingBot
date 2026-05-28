@@ -1122,6 +1122,9 @@ def sanitize_filename(filename):
 
 # Function to read subscription data
 
+# Retrieve the cookies file path from the environment variable or set the default path
+COOKIES_FILE_PATH = os.getenv("COOKIES_FILE_PATH", "youtube_cookies.txt")
+
 @bot.on_message(filters.command("cookies") & filters.private)
 async def cookies_handler(client: Client, m: Message):
     """
