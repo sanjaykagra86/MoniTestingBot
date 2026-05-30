@@ -2,6 +2,7 @@ import os
 import re
 import sys
 import json
+import shlex
 import time
 import aiohttp
 import asyncio
@@ -23,7 +24,7 @@ from yt_dlp import YoutubeDL
 import yt_dlp as youtube_dl
 import core as helper
 from utils import progress_bar
-from vars import API_ID, API_HASH, BOT_TOKEN
+from vars import API_ID, API_HASH, BOT_TOKEN, WEBHOOK, PORT
 from aiohttp import ClientSession
 from pyromod import listen
 from subprocess import getstatusoutput
@@ -53,9 +54,6 @@ bot = Client(
     bot_token=BOT_TOKEN
 )
 
-API_ID    = os.environ.get("API_ID", "25773625")
-API_HASH  = os.environ.get("API_HASH", "137dc2742789fc81191a9bf7a25ff922")
-BOT_TOKEN = os.environ.get("BOT_TOKEN", "7622803010:AAGTSmy5ItzGMn7p9Py5Fm5osYp93q-mbTk") 
 
 # Define aiohttp routes
 routes = web.RouteTableDef()
@@ -110,6 +108,18 @@ keyboard = InlineKeyboardMarkup(
     ]
 )
 
+
+@bot.on_message(filters.command("start"))
+async def start_command(client: Client, message: Message):
+    await message.reply_text(
+        "👋 **Welcome to Moni Testing Bot!**\n\n"
+        "Use `/guide` to see all commands. For batch downloads, use `/moni` "
+        "and send your TXT file. JSON response links will be resolved to your "
+        "selected video quality, while PDF rows will pick the PDF link automatically.",
+        reply_markup=keyboard,
+    )
+
+
 # Inline keyboard for busy status
 Busy = InlineKeyboardMarkup(
     [
@@ -137,6 +147,158 @@ image_urls = [
     # Add more image URLs as needed
 ]
 
+
+
+
+
+def safe_txt_filename(name, default="converted"):
+    """Return a safe .txt filename while preserving readable names."""
+    base = os.path.splitext(os.path.basename(name or default))[0]
+    base = re.sub(r"[^\w\s-]", "_", base).strip("_ ") or default
+    return f"{base}.txt"
+
+
+JSON_URL_KEYS = ("file_url", "url", "originalUrl", "original_url", "video_url", "download_url", "link", "src")
+JSON_TITLE_KEYS = ("title", "name", "file_name", "filename", "subname", "label", "quality")
+JSON_CONTAINER_KEYS = ("links", "videos", "files", "items", "results", "lessons", "data", "sources", "formats")
+JSON_RESPONSE_QUALITIES = (720, 480, 360, 240)
+
+
+def extract_json_link_candidates(data, default_title="Untitled"):
+    """Extract link dictionaries from common nested JSON response shapes."""
+    candidates = []
+
+    def walk(node, inherited_title):
+        if isinstance(node, list):
+            for item in node:
+                walk(item, inherited_title)
+            return
+
+        if not isinstance(node, dict):
+            return
+
+        title = next((str(node[key]).strip() for key in JSON_TITLE_KEYS if node.get(key)), inherited_title)
+        subname = str(node.get("subname", "")).strip()
+        if subname and subname not in title:
+            title = f"{title} ({subname})"
+
+        url = next((str(node[key]).strip() for key in JSON_URL_KEYS if node.get(key)), "")
+        if url:
+            quality = str(
+                node.get("quality") or node.get("resolution") or node.get("height") or node.get("label") or ""
+            ).strip()
+            candidates.append({"title": title or inherited_title, "url": url, "quality": quality, "type": node.get("type", ""), "raw": node})
+
+        for key in JSON_CONTAINER_KEYS:
+            child = node.get(key)
+            if isinstance(child, (dict, list)):
+                walk(child, title or inherited_title)
+
+    walk(data, default_title)
+    return candidates
+
+
+def extract_json_txt_entries(data, default_title="Untitled"):
+    """Extract (title, url) rows from common JSON response shapes."""
+    return [(item["title"], item["url"]) for item in extract_json_link_candidates(data, default_title)]
+
+
+def txt_pair_from_url(title, url):
+    """Convert a title/url pair into the existing /moni [title, host] shape."""
+    clean_url = str(url).strip().replace("https://", "", 1).replace("http://", "", 1)
+    return [str(title).strip() or "Untitled", clean_url]
+
+
+
+
+def build_youtube_download_cmd(url, output_name, requested_quality):
+    """Build a resilient yt-dlp command for YouTube videos, shorts, live replays, and music."""
+    try:
+        height = int(str(requested_quality).strip())
+    except (TypeError, ValueError):
+        height = 720
+
+    fmt = (
+        f"bv*[height<={height}][ext=mp4]+ba[ext=m4a]/"
+        f"bv*[height<={height}]+ba/"
+        f"b[height<={height}][ext=mp4]/b[height<={height}]/best"
+    )
+    cookie_flag = f" --cookies {shlex.quote(COOKIES_FILE_PATH)}" if os.path.exists(COOKIES_FILE_PATH) else ""
+    return (
+        f"yt-dlp{cookie_flag} -f {shlex.quote(fmt)} "
+        "--no-warnings --no-playlist --no-mtime --force-ipv4 "
+        "--retries 10 --fragment-retries 10 --extractor-retries 3 "
+        "--merge-output-format mp4 "
+        "--extractor-args " + shlex.quote("youtube:player_client=android,web,ios,mweb") + " "
+        f"-o {shlex.quote(output_name + '.mp4')} {shlex.quote(url)}"
+    )
+
+
+
+
+def parse_txt_download_line(line):
+    """Parse one TXT row like 'Title: https://example...' into [title, url_without_scheme]."""
+    text = line.strip()
+    if not text:
+        return None
+
+    match = re.match(r"^(?P<title>.+?)\s*:\s*(?P<url>https?://.+)$", text)
+    if match:
+        return txt_pair_from_url(match.group("title"), match.group("url"))
+
+    match = re.search(r"https?://.+", text)
+    if not match:
+        return None
+
+    title = text[:match.start()].strip(" :-") or "Untitled"
+    return txt_pair_from_url(title, match.group(0))
+
+
+def is_pdf_link(title, url):
+    value = f"{title} {url}".lower()
+    return ".pdf" in value or "pdf=1" in value or " pdf" in value or "-pdf" in value
+
+
+def quality_number(candidate):
+    value = f"{candidate.get('quality', '')} {candidate.get('title', '')} {candidate.get('url', '')}".lower()
+    match = re.search(r"(?<!\d)(720|480|360|240)(?:p|[^\d]|$)", value)
+    return int(match.group(1)) if match else None
+
+
+def select_json_candidate(candidates, original_title, original_url, requested_quality):
+    """Pick one JSON candidate for one TXT row: requested video quality or the PDF link."""
+    if not candidates:
+        return None
+
+    original_is_pdf = is_pdf_link(original_title, original_url)
+    pool = [item for item in candidates if is_pdf_link(item.get("title", ""), item.get("url", ""))] if original_is_pdf else [item for item in candidates if not is_pdf_link(item.get("title", ""), item.get("url", ""))]
+    if not pool:
+        pool = candidates
+
+    if original_is_pdf:
+        return pool[0]
+
+    try:
+        requested = int(str(requested_quality).strip())
+    except (TypeError, ValueError):
+        requested = None
+
+    if requested:
+        # RWA JSON responses expose video choices from 720p down to 240p.
+        # 1080p requests fall back to 720p, and 144p requests fall back to 240p.
+        exact = [item for item in pool if quality_number(item) == requested]
+        if exact:
+            return exact[0]
+
+        lower_or_equal = [item for item in pool if quality_number(item) and quality_number(item) <= requested]
+        if lower_or_equal:
+            return max(lower_or_equal, key=quality_number)
+
+        with_quality = [item for item in pool if quality_number(item)]
+        if with_quality:
+            return min(with_quality, key=quality_number)
+
+    return pool[0]
 
 
 #==========/html===========
@@ -672,7 +834,7 @@ async def json_to_txt(client, message: Message):
 
     # ✅ Secure filename
     json_filename = response.document.file_name
-    safe_json_filename = re.sub(r'[^\w\s-]', '_', json_filename)  
+    safe_json_filename = safe_txt_filename(json_filename, default="json_input").replace(".txt", ".json")
     file_path = os.path.join(download_dir, safe_json_filename)
 
     try:
@@ -701,30 +863,28 @@ async def json_to_txt(client, message: Message):
             user_response = await bot.listen(message.chat.id, timeout=30)
         except asyncio.TimeoutError:
             await status_message.edit("⏳ **Timeout! Using default name.**")
-            user_response = "d"
+            user_response = None
 
         # ✅ Determine output file name
-        user_input = user_response.text.strip()
+        user_input = (getattr(user_response, "text", None) or "d").strip()
 
         if user_input.lower() == "d":
-            output_filename = os.path.splitext(safe_json_filename)[0] + ".txt"
+            output_filename = safe_txt_filename(safe_json_filename, default="converted_json")
         else:
-            output_filename = re.sub(r'[^\w\s-]', '_', user_input) + ".txt"
+            output_filename = safe_txt_filename(user_input, default="converted_json")
 
         output_file_path = os.path.join(download_dir, output_filename)
 
-        # ✅ Write JSON to TXT (Title (Subname): Video Link format)
-        with open(output_file_path, 'w', encoding="utf-8") as txt_file:
-            for entry in json_data:
-                title = entry.get("title", "Unknown Title")
-                subname = entry.get("subname", "").strip()
-                file_url = entry.get("file_url", "No URL")
+        rows = extract_json_txt_entries(json_data, default_title=os.path.splitext(safe_json_filename)[0])
+        if not rows:
+            await status_message.edit("❌ **No downloadable links found in this JSON file.**")
+            os.remove(downloaded_path)
+            return
 
-                # Format: Title (Subname): Video Link
-                if subname:
-                    txt_file.write(f"{title} ({subname}): {file_url}\n")
-                else:
-                    txt_file.write(f"{title}: {file_url}\n")
+        # ✅ Write JSON to TXT (Title: Video Link format)
+        with open(output_file_path, 'w', encoding="utf-8") as txt_file:
+            for title, file_url in rows:
+                txt_file.write(f"{title}: {file_url}\n")
 
         await status_message.edit("📤 **TXT file ready. Sending...**")
 
@@ -1537,12 +1697,9 @@ async def moni_handler(client: Client, m: Message):
         links = []
 
         for line in lines:
-            line = line.strip()
-
-            if line:
-                link = line.split("://", 1)
-                if len(link) > 1:
-                    links.append(link)
+            parsed_link = parse_txt_download_line(line)
+            if parsed_link:
+                links.append(parsed_link)
                     
         os.remove(x)
         print(len(links))
@@ -1711,53 +1868,71 @@ async def moni_handler(client: Client, m: Message):
         count = int(raw_text)
 
     try:
-        # Assuming links is a list of lists and you want to process the second element of each sublist
-        # Pre-fetch: detect TXT lines whose URL returns a JSON response
-        # (RWA-style: {"success": true, "data": {"links": [...]}}) and expand them.
-        import aiohttp as _aiohttp
-        async def _expand_json_links(_links):
-            """For each (title, host_url) pair, if URL returns a JSON object with
-            {'success': True, 'data': {'links': [...]}} or {'data': {'links': [...]}}
-            expand it into many entries. Otherwise keep as-is."""
-            expanded = []
-            for pair in _links:
-                if len(pair) < 2:
-                    expanded.append(pair); continue
-                _title, _host = pair[0], pair[1]
-                _full = ("https://" + _host) if not _host.startswith(("http://","https://")) else _host
-                try:
-                    async with _aiohttp.ClientSession(timeout=_aiohttp.ClientTimeout(total=30)) as _sess:
-                        async with _sess.get(_full, headers={"User-Agent":"Mozilla/5.0"}) as _r:
-                            ctype = _r.headers.get("Content-Type","").lower()
-                            if "json" not in ctype and not _full.endswith(".json"):
-                                expanded.append(pair); continue
-                            _data = await _r.json(content_type=None)
-                except Exception:
-                    expanded.append(pair); continue
-                # Try success format
-                inner_links = None
-                if isinstance(_data, dict):
-                    inner = _data.get("data") if isinstance(_data.get("data"), dict) else _data
-                    if isinstance(inner, dict) and isinstance(inner.get("links"), list):
-                        inner_links = inner["links"]
-                if not inner_links:
-                    expanded.append(pair); continue
-                for jl in inner_links:
-                    if not isinstance(jl, dict): continue
-                    jurl = jl.get("url") or jl.get("originalUrl")
-                    jtitle = jl.get("title") or _title
-                    if not jurl: continue
-                    # Strip scheme to match existing format [title, host]
-                    jurl_clean = jurl.replace("https://","").replace("http://","")
-                    expanded.append([jtitle, jurl_clean])
-            return expanded
+        # Pre-fetch: detect TXT rows whose URL returns JSON and resolve them.
+        # Important: keep one output per original TXT row. Video rows pick the
+        # user-selected quality; PDF rows pick the PDF candidate (no quality needed).
+        async def _resolve_json_links(_links):
+            resolved = []
+            timeout = aiohttp.ClientTimeout(total=30)
+            headers = {"User-Agent": "Mozilla/5.0", "Accept": "application/json,text/plain,*/*"}
+
+            async with aiohttp.ClientSession(timeout=timeout) as session:
+                for pair in _links:
+                    if len(pair) < 2:
+                        resolved.append(pair)
+                        continue
+
+                    title, host = pair[0], pair[1]
+                    full_url = host if host.startswith(("http://", "https://")) else f"https://{host}"
+
+                    try:
+                        async with session.get(full_url, headers=headers) as resp:
+                            content_type = resp.headers.get("Content-Type", "").lower()
+                            content_length = int(resp.headers.get("Content-Length") or 0)
+                            looks_like_json = "json" in content_type or full_url.lower().split("?", 1)[0].endswith(".json")
+                            may_be_small_text = ("text" in content_type or not content_type) and content_length <= 2_000_000
+
+                            if not looks_like_json and not may_be_small_text:
+                                resolved.append(pair)
+                                continue
+
+                            body = await resp.content.read(2_000_001)
+                            if len(body) > 2_000_000:
+                                resolved.append(pair)
+                                continue
+
+                        text = body.decode("utf-8-sig", errors="ignore").strip()
+                        if not text or text[0] not in "[{":
+                            resolved.append(pair)
+                            continue
+
+                        data = json.loads(text)
+                    except Exception as error:
+                        print(f"JSON link resolve skipped for {full_url}: {error}")
+                        resolved.append(pair)
+                        continue
+
+                    candidates = extract_json_link_candidates(data, default_title=title)
+                    selected = select_json_candidate(candidates, title, full_url, raw_text2)
+                    if not selected:
+                        resolved.append(pair)
+                        continue
+
+                    # Keep the original TXT title so the selected video quality/PDF
+                    # downloads with the same lesson title from the user's file.
+                    resolved.append(txt_pair_from_url(title, selected["url"]))
+
+            return resolved
 
         try:
-            links = await _expand_json_links(links)
-            print(f"After JSON expansion: {len(links)} total links")
-            await m.reply_text(f"🔗 After JSON expansion: **{len(links)}** total links")
+            original_links = list(links)
+            links = await _resolve_json_links(links)
+            resolved_count = sum(1 for before, after in zip(original_links, links) if before != after)
+            if resolved_count:
+                print(f"Resolved {resolved_count} JSON response links")
+                await m.reply_text(f"🔗 JSON response resolved: **{resolved_count}** links matched to `{raw_text2}`/PDF")
         except Exception as _e:
-            print(f"JSON expansion error: {_e}")
+            print(f"JSON resolve error: {_e}")
 
         STOP_FLAGS.pop(m.chat.id, None)  # reset stop flag at start of batch
 
@@ -1776,6 +1951,10 @@ async def moni_handler(client: Client, m: Message):
                .replace("youtube.com/embed/", "youtube.com/watch?v=")
             
             url = "https://" + V
+
+            # Sanitizing the name before any downloader command uses it
+            name1 = links[i][0].replace("\t", "").replace(":", "").replace("/", "").replace("+", "").replace("#", "").replace("|", "").replace("@", "").replace("*", "").replace(".", "").replace("https", "").replace("http", "").strip()
+            name = f'{str(count).zfill(3)}) {name1[:60]}'
             
             if "acecwply" in url:
                 cmd = f'yt-dlp -o "{name}.%(ext)s" -f "bestvideo[height<={raw_text2}]+bestaudio" --hls-prefer-ffmpeg --no-keep-video --remux-video mkv --no-warning "{url}"'
@@ -1808,10 +1987,6 @@ async def moni_handler(client: Client, m: Message):
              params = {'url': url}
              response = requests.get('https://api.classplusapp.com/cams/uploader/video/jw-signed-url', headers=headers, params=params)
              url = response.json()['url']
-
-            # Sanitizing the name
-            name1 = links[i][0].replace("\t", "").replace(":", "").replace("/", "").replace("+", "").replace("#", "").replace("|", "").replace("@", "").replace("*", "").replace(".", "").replace("https", "").replace("http", "").strip()
-            name = f'{str(count).zfill(3)}) {name1[:60]}'
 
             if "streamtape.to" in url:
                 cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
@@ -1921,10 +2096,6 @@ async def moni_handler(client: Client, m: Message):
                 id = url.split("/")[-2]
                 url = "https://d26g5bnklkwsh4.cloudfront.net/" + id + "/master.m3u8"
 
-            # Sanitizing the name
-            name1 = links[i][0].replace("\t", "").replace(":", "").replace("/", "").replace("+", "").replace("#", "").replace("|", "").replace("@", "").replace("*", "").replace(".", "").replace("https", "").replace("http", "").strip()
-            name = f'{str(count).zfill(3)}) {name1[:60]}'
-
             # For master.mpd, handle m3u8 URL download
             if "/master.mpd" in url:
                 if "https://sec1.pw.live/" in url:
@@ -1953,19 +2124,12 @@ async def moni_handler(client: Client, m: Message):
             if "jw-prod" in url:
                 cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
 
-            if "embed" in url:
+            if "embed" in url and "youtu" not in url:
                 ytf = f"bestvideo[height<={raw_text2}]+bestaudio/best[height<={raw_text2}]"
                 cmd = f'yt-dlp -f "{ytf}" "{url}" -o "{name}.mp4"'
            
-            elif "youtube.com" in url or "youtu.be" in url:
-                _yt_cookies = f' --cookies "{COOKIES_FILE_PATH}"' if os.path.exists(COOKIES_FILE_PATH) else ""
-                cmd = (
-                    f'yt-dlp{_yt_cookies} -f "{ytf}" '
-                    f'--no-warnings --no-playlist --no-mtime '
-                    f'--merge-output-format mp4 '
-                    f'--extractor-args "youtube:player_client=android,web" '
-                    f'"{url}" -o "{name}.mp4"'
-                )
+            elif "youtube.com" in url or "youtu.be" in url or "music.youtube.com" in url:
+                cmd = build_youtube_download_cmd(url, name, raw_text2)
 
             else:
                 # Generic yt-dlp — works for ALL ytdlp-supported sites
@@ -2047,7 +2211,6 @@ async def moni_handler(client: Client, m: Message):
 
                         if response.status_code == 200:
                             # Sanitize file name
-                            import re
                             safe_name = name.replace(' ', '_')  # Replace spaces with underscores
                             # safe_name = re.sub(r'[^\w\s-]', '', name)  # Remove unsafe characters
                             # safe_name = safe_name.strip().replace(' ', '_')  # Replace spaces with underscores
