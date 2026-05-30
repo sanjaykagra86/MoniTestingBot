@@ -1,4 +1,5 @@
 from flask import Flask, jsonify
+import os
 import time
 import threading
 import requests
@@ -19,7 +20,7 @@ def auto_ping_loop():
     global last_auto_ping
     while True:
         try:
-            requests.get(AUTO_PING_URL)
+            requests.get(AUTO_PING_URL, timeout=15)
             last_auto_ping = time.ctime()
             print("Auto-Ping Sent:", last_auto_ping)
         except Exception as e:
@@ -165,4 +166,4 @@ def status():
     })
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=8080)
+    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 8080)))

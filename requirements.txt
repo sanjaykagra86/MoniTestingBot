@@ -20,7 +20,6 @@ yt-dlp
 motor
 aiohttp
 aiofiles
-ffmpeg
 umongo==3.1.0
 speedtest-cli
 Flask>=3.1.0,<4
@@ -30,10 +29,7 @@ uvicorn
 Jinja2>=3.1.6,<4
 werkzeug>=3.1.0,<4
 itsdangerous>=2.2.0,<3
-ffprobe
 youtube-dl
-mediainfo
-pycurl
 bs4
 pytube
 wget
@@ -49,6 +45,5 @@ undetected-chromedriver
 webdriver-manager
 pyjwt
 yt-dlp[impersonate]
-aria2
 supabase>=2.0.0
 Pillow
