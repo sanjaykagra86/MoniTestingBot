@@ -1,5 +1,7 @@
 import os
 import base64
+import re
+import tempfile
 import time
 import datetime
 import aiohttp
@@ -164,7 +166,7 @@ async def extract_video_url(url):
         str: The direct video URL (if found), or None.
     """
     try:
-        async with ClientSession() as session:
+        async with aiohttp.ClientSession() as session:
             async with session.get(url, headers={'User-Agent': 'Mozilla/5.0'}) as resp:
                 if resp.status == 200:
                     page_content = await resp.text()
