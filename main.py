@@ -2206,17 +2206,25 @@ async def stop_handler(client, message: Message):
     if message.chat.type == ChatType.PRIVATE:
         user_id = str(message.from_user.id)
         subscription_data = read_subscription_data()
-        if not any(user[0] == user_id for user in subscription_data):
+        if user_id == str(ADMIN_ID) or any(user[0] == user_id for user in subscription_data):
+            await message.reply_text(
+                "✨ **Hello Premium Member!** 👋\n\n"
+                "📌 Please use the **/stop** command inside your **allowed Group or Channel** to halt the active download task! 🛑"
+            )
+            return
+        else:
             await message.reply_text("😔 **You are not a premium user.**\nPlease subscribe to get access! 🔒")
             return
     else:
         channels = read_channels_data()
         if str(message.chat.id) not in channels:
-            await message.reply_text("🚫 **You are not a premium user.**\nSubscribe to unlock all features! ✨")
+            await message.reply_text("🚫 **This Group/Channel is not authorized.**\nPlease authorize this channel or contact the admin! ✨")
             return
 
-    await message.reply_text("♦️ **Bot Stopped.** Restarting now...", True)
-    os.execl(sys.executable, sys.executable, *sys.argv)
+    STOP_FLAGS[message.chat.id] = True
+    await message.reply_text(
+        "♦️ **Stop signal sent.** Current task will halt after the running item finishes.\n"
+    )
 
 # 7. /moni - Moni handler for premium users
 
