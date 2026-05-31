@@ -21,12 +21,20 @@ create table if not exists public.admins (
     added_at  timestamptz default now()
 );
 
+create table if not exists public.cookies (
+    domain        text primary key,
+    cookies_text  text not null,
+    updated_at    timestamptz default now()
+);
+
 -- Grants for service_role (the key we use)
 grant all on public.subscriptions    to service_role;
 grant all on public.allowed_channels to service_role;
 grant all on public.admins           to service_role;
+grant all on public.cookies          to service_role;
 
 -- RLS: bot uses service_role which bypasses RLS, but enable for safety
 alter table public.subscriptions    enable row level security;
 alter table public.allowed_channels enable row level security;
 alter table public.admins           enable row level security;
+alter table public.cookies          enable row level security;

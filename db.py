@@ -25,6 +25,11 @@ SQL schema (run once in Supabase SQL editor — also see SUPABASE_SCHEMA.sql):
         user_id text primary key,
         added_at timestamptz default now()
     );
+    create table if not exists public.cookies (
+        domain text primary key,
+        cookies_text text not null,
+        updated_at timestamptz default now()
+    );
 """
 import os
 import json
@@ -167,3 +172,56 @@ def remove_channel(channel_id):
     chans = read_channels_data()
     chans = [c for c in chans if c != str(channel_id)]
     write_channels_data(chans)
+
+
+# ---------------- Cookies ----------------
+def read_cookie_data(domain):
+    """Returns cookies_text for a given domain, or None."""
+    if USE_SUPABASE:
+        try:
+            res = _supabase.table("cookies").select("cookies_text").eq("domain", domain).execute()
+            if res.data:
+                return res.data[0]["cookies_text"]
+        except Exception as e:
+            log.error(f"Supabase read_cookie_data failed: {e}")
+    
+    # File fallback
+    file_map = {
+        "youtube.com": "youtube_cookies.txt",
+        "instagram.com": "instagram_cookies.txt"
+    }
+    filename = file_map.get(domain)
+    if filename and os.path.exists(filename):
+        try:
+            with open(filename, "r") as f:
+                return f.read()
+        except Exception as e:
+            log.error(f"File read_cookie_data failed for {domain}: {e}")
+    return None
+
+
+def write_cookie_data(domain, cookies_text):
+    """Saves cookies_text for a given domain."""
+    if USE_SUPABASE:
+        try:
+            _supabase.table("cookies").upsert({
+                "domain": domain,
+                "cookies_text": cookies_text,
+                "updated_at": "now()"
+            }).execute()
+            return
+        except Exception as e:
+            log.error(f"Supabase write_cookie_data failed: {e}")
+            
+    # File fallback
+    file_map = {
+        "youtube.com": "youtube_cookies.txt",
+        "instagram.com": "instagram_cookies.txt"
+    }
+    filename = file_map.get(domain)
+    if filename:
+        try:
+            with open(filename, "w") as f:
+                f.write(cookies_text)
+        except Exception as e:
+            log.error(f"File write_cookie_data failed for {domain}: {e}")

@@ -344,6 +344,13 @@ os.makedirs(DOWNLOAD_DIR, exist_ok=True)
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 # Read premium user data
+def read_subscription_data():
+    file_path = "premium_users.txt"
+    if os.path.exists(file_path):
+        with open(file_path, "r", encoding="utf-8") as f:
+            return [line.strip().split(",") for line in f.readlines()]
+    return []
+
 # Modify text file content
 def modify_text(file_path, replacements, insertions, additions):
     with open(file_path, "r", encoding="utf-8") as f:
@@ -549,6 +556,9 @@ async def add_channel(client, message: Message):
 
 
 # 📌 Subscription Check
+def read_subscription_data():
+    return [("123456789", "Premium")]  # Replace with actual user data
+
 # 🔍 Scraping using Playwright (Fastest)
 async def scrape_with_playwright(url):
     try:
@@ -639,6 +649,14 @@ async def webscrape(client, message: Message):
 download_dir = 'downloads/json'
 if not os.path.exists(download_dir):
     os.makedirs(download_dir)
+
+def read_subscription_data():
+    """ Read subscription data from a file. """
+    try:
+        with open("subscriptions.json", "r") as file:
+            return json.load(file)
+    except (FileNotFoundError, json.JSONDecodeError):
+        return []
 
 @bot.on_message(filters.command('j2t'))
 async def json_to_txt(client, message: Message):
@@ -951,6 +969,16 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(
 
 # --- Utility Functions ---
 
+def read_subscription_data():
+    """
+    Reads subscription data from a JSON file to verify premium users.
+    """
+    try:
+        with open("subscription_data.json", "r") as file:
+            return json.load(file)  # Expected format: [["user_id", "expiry_date"], ...]
+    except FileNotFoundError:
+        return []
+
 def sanitize_filename(name):
     """
     Sanitizes a string to create a valid filename.
@@ -1121,6 +1149,539 @@ def sanitize_filename(filename):
     return sanitized_name
 
 # Function to read subscription data
+def read_subscription_data(file_name='subscription_data.txt'):
+    """Read subscription data from the file and return it as a list of tuples."""
+    subscription_data = []
+    try:
+        with open(file_name, 'r') as f:
+            for line in f:
+                user_id, expiration_date = line.strip().split()
+                subscription_data.append((user_id, expiration_date))
+    except FileNotFoundError:
+        # If the file doesn't exist, return an empty list
+        return []
+    return subscription_data
+
+# Function to find the differences between two text files
+def find_differences(file1, file2):
+    """Compare two .txt files and return the lines that are in the first file but not the second."""
+    if not os.path.exists(file1):
+        raise FileNotFoundError(f"{file1} not found.")
+    if not os.path.exists(file2):
+        raise FileNotFoundError(f"{file2} not found.")
+    
+    with open(file1, 'r') as f1:
+        file1_lines = f1.readlines()
+    
+    with open(file2, 'r') as f2:
+        file2_lines = f2.readlines()
+    
+    # Finding the difference (lines in file1 not in file2)
+    diff = [line for line in file1_lines if line not in file2_lines]
+    
+    return diff
+
+# Function to create a new file with the differing links and titles
+def create_diff_file(diff, output_filename="Moni_diff.txt"):
+    """Create a new file with the differing links."""
+    with open(output_filename, 'w') as f:
+        for line in diff:
+            f.write(line)
+
+
+# Create a directory for file downloads
+DOWNLOAD_DIR = 'downloads/'
+if not os.path.exists(DOWNLOAD_DIR):
+    os.makedirs(DOWNLOAD_DIR)  # Create the downloads directory if it doesn't exist
+
+
+
+#==================/Tcut==============
+
+
+# Handler for the /tcut command
+@bot.on_message(filters.command("tcut"))
+async def tcut_handler(client: Client, m: Message):
+    """
+    Command: /tcut
+    Allows the user to upload two .txt files, compares them, and generates a new file with the differences.
+    """
+    user_id = str(m.from_user.id)
+    
+    # Send initial message asking for subscription
+    subscription_msg = await m.reply_text("Checking subscription... Please wait.")
+    
+    # Check subscription status
+    subscription_data = read_subscription_data()
+    
+    # Check if user is a premium user
+    if not any(user[0] == user_id for user in subscription_data):
+        await subscription_msg.edit_text(
+            "🚫 **You are not a premium user.**\n\n"            
+        )
+        return
+
+    # Ask for the first .txt file
+    await subscription_msg.edit_text("📂 Please send the first .txt file.")
+    
+    # Wait for the first .txt file
+    first_file_message = await bot.listen(m.chat.id, filters.document)
+
+    if not first_file_message.document.file_name.endswith('.txt'):
+        await subscription_msg.edit_text("❌ Please send a valid .txt file.")
+        return
+    
+    # Sanitize the file name to avoid special characters
+    first_file_path = os.path.join(DOWNLOAD_DIR, sanitize_filename(f"first_file_{m.from_user.id}.txt"))
+    
+    # Send a message about downloading the file
+    await subscription_msg.edit_text(f"Downloading first file: {first_file_path}")
+    
+    # Download the file
+    await first_file_message.download(first_file_path)
+    
+    # Check if the file exists after downloading
+    if not os.path.exists(first_file_path):
+        await subscription_msg.edit_text(f"❌ The first file {first_file_path} was not downloaded correctly.")
+        return
+
+    # Confirmation of successful download
+    await subscription_msg.edit_text(f"First file downloaded successfully: {first_file_path}")
+    
+    # Delete the first file message after download
+    await first_file_message.delete()
+
+    # Ask for the second .txt file
+    await subscription_msg.edit_text("📂 Please send the second .txt file.")
+    
+    # Wait for the second .txt file
+    second_file_message = await bot.listen(m.chat.id, filters.document)
+
+    if not second_file_message.document.file_name.endswith('.txt'):
+        await subscription_msg.edit_text("❌ Please send a valid .txt file.")
+        return
+    
+    # Sanitize the file name to avoid special characters
+    second_file_path = os.path.join(DOWNLOAD_DIR, sanitize_filename(f"second_file_{m.from_user.id}.txt"))
+    
+    # Send a message about downloading the file
+    await subscription_msg.edit_text(f"Downloading second file: {second_file_path}")
+    
+    # Download the file
+    await second_file_message.download(second_file_path)
+    
+    # Check if the second file exists after downloading
+    if not os.path.exists(second_file_path):
+        await subscription_msg.edit_text(f"❌ The second file {second_file_path} was not downloaded correctly.")
+        return
+
+    # Confirmation of successful download
+    await subscription_msg.edit_text(f"Second file downloaded successfully: {second_file_path}")
+    
+    # Delete the second file message after download
+    await second_file_message.delete()
+
+    # Find differences between the two files
+    try:
+        diff = find_differences(first_file_path, second_file_path)
+    except FileNotFoundError as e:
+        await subscription_msg.edit_text(str(e))
+        return
+
+    # If no differences found
+    if not diff:
+        await subscription_msg.edit_text("✅ No differences found between the two files.")
+        os.remove(first_file_path)
+        os.remove(second_file_path)
+        return
+
+    # Create the new file with differences
+    output_filename = os.path.join(DOWNLOAD_DIR, "Moni_diff.txt")
+    create_diff_file(diff, output_filename)
+
+    # Send the generated file to the user
+    await subscription_msg.edit_text("✅ Differences found! Sending the generated file...")
+
+    await client.send_document(m.chat.id, output_filename)
+
+    # Clean up the files
+    os.remove(first_file_path)
+    os.remove(second_file_path)
+    os.remove(output_filename)
+
+    # Final confirmation message
+    await subscription_msg.edit_text("✅ The file with the differing links has been sent.")
+
+
+#==========Notes===========
+
+import shutil
+import ffmpeg
+import speech_recognition as sr
+import cv2
+from fpdf import FPDF
+from pyrogram import Client, filters
+
+
+# 🔹 Subscription Data Reading
+def read_subscription_data():
+    try:
+        with open("subscription_data.txt", "r") as file:
+            return [line.strip().split() for line in file.readlines()]
+    except FileNotFoundError:
+        return []
+
+# 🔹 Check Subscription Status
+def check_subscription(user_id):
+    subscription_data = read_subscription_data()
+    return any(user[0] == user_id for user in subscription_data)
+
+# 🔹 Extract Audio from Video Using ffmpeg
+def extract_audio(video_path):
+    try:
+        audio_path = "audio.wav"
+        ffmpeg.input(video_path).output(audio_path).run(overwrite_output=True)
+        return audio_path
+    except Exception as e:
+        print(f"Error extracting audio: {e}")
+        return None
+
+# 🔹 Convert Audio to Text (Smart Notes)
+def audio_to_text(audio_path):
+    try:
+        recognizer = sr.Recognizer()
+        with sr.AudioFile(audio_path) as source:
+            audio_data = recognizer.record(source)
+        return recognizer.recognize_google(audio_data, language="hi-IN")  # Supports Hindi & English
+    except Exception as e:
+        print(f"Error converting audio to text: {e}")
+        return None
+
+# 🔹 Extract Frames from Video Using OpenCV
+def extract_frames(video_path):
+    try:
+        frames_folder = "frames"
+        os.makedirs(frames_folder, exist_ok=True)
+
+        cap = cv2.VideoCapture(video_path)
+        total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+        frame_interval = max(1, total_frames // 10)  # Take only key frames
+
+        frame_count = 0
+        extracted = 0
+        while True:
+            success, frame = cap.read()
+            if not success:
+                break
+            if frame_count % frame_interval == 0:
+                cv2.imwrite(os.path.join(frames_folder, f"frame_{extracted}.jpg"), frame)
+                extracted += 1
+            frame_count += 1
+        cap.release()
+        return frames_folder
+    except Exception as e:
+        print(f"Error extracting frames: {e}")
+        return None
+
+# 🔹 Create a Beautiful PDF from Text
+def save_text_as_pdf(text, pdf_path):
+    try:
+        pdf = FPDF()
+        pdf.add_page()
+        pdf.set_font("Arial", style='', size=12)
+        pdf.multi_cell(0, 10, text, border=0, align="L")
+        pdf.output(pdf_path)
+        return True
+    except Exception as e:
+        print(f"Error saving PDF: {e}")
+        return False
+
+# 🔹 Create a PDF from Frames
+def frames_to_pdf(frames_folder, pdf_path):
+    try:
+        pdf = FPDF()
+        for img in sorted(os.listdir(frames_folder)):
+            pdf.add_page()
+            pdf.image(os.path.join(frames_folder, img), x=10, y=10, w=180)
+        pdf.output(pdf_path)
+        return True
+    except Exception as e:
+        print(f"Error creating frames PDF: {e}")
+        return False
+
+# 🔹 Create a Combined PDF (Text + Frames)
+def create_combined_pdf(text, frames_folder, pdf_path):
+    try:
+        pdf = FPDF()
+        pdf.add_page()
+        pdf.set_font("Arial", style='', size=12)
+        pdf.multi_cell(0, 10, f"📖 Audio Notes:\n\n{text}\n\n", border=0, align="L")
+
+        for img in sorted(os.listdir(frames_folder)):
+            pdf.add_page()
+            pdf.image(os.path.join(frames_folder, img), x=10, y=10, w=180)
+
+        pdf.output(pdf_path)
+        return True
+    except Exception as e:
+        print(f"Error creating combined PDF: {e}")
+        return False
+
+
+#===============/Notes==============
+
+
+# 🔹 Bot Command: Video to Smart Audio Notes
+@bot.on_message(filters.command("audio_notes"))
+async def process_audio_notes(client, message):
+    user_id = str(message.from_user.id)
+
+    if not check_subscription(user_id):
+        await message.reply_text(
+            "🚫 Access Denied!\n\n"
+            "🔑 Oops! It seems you're not a premium user. To unlock this feature, please contact the admin.\n\n"
+            "✨ Upgrade Now for premium benefits!"
+        )
+        return
+
+    msg = await message.reply("📥 Upload your video for Smart Audio Notes conversion. I'm ready to process it...🎬")
+
+    try:
+        # Wait for the user to send a video
+        video_message = await bot.listen(message.chat.id, filters.video)
+        video_path = await video_message.download()
+
+        await msg.edit("✅ Video Uploaded Successfully!\nProcessing your Audio Notes...🎧 Please wait...")
+
+        # Process video
+        audio_path = extract_audio(video_path)
+        if not audio_path:
+            await msg.edit("❌ Failed to extract audio. Please try again.")
+            return
+
+        text = audio_to_text(audio_path)
+        if not text:
+            await msg.edit("❌ Failed to convert audio to text. Please try again.")
+            return
+
+        # Ask the user to provide a name for the PDF
+        await msg.edit("🔧 Choose a name for your PDF or type default for the default name:")
+        response = await bot.listen(message.chat.id)
+
+        pdf_name = response.text.strip()
+        if pdf_name.lower() == "default":
+            pdf_name = "audio_notes"  # Default name if the user doesn't specify one
+
+        pdf_path = f"{pdf_name}.pdf"
+        if not save_text_as_pdf(text, pdf_path):
+            await msg.edit("❌ Failed to create PDF. Please try again.")
+            return
+
+        await msg.edit("✨ Almost Done!\nI'm preparing your Audio Notes PDF... 📄")
+        await message.reply_document(pdf_path, caption="📄 Here are your Smart Audio Notes!\n\n🔍 A detailed breakdown of the audio is now available.")
+
+        await msg.edit("✅ PDF Sent Successfully!\nYour Smart Audio Notes are ready for download.")
+
+    except Exception as e:
+        await msg.edit(f"❌ An error occurred: {e}")
+    finally:
+        # Clean up
+        if os.path.exists(video_path):
+            os.remove(video_path)
+        if os.path.exists(audio_path):
+            os.remove(audio_path)
+        if os.path.exists(pdf_path):
+            os.remove(pdf_path)
+
+
+
+
+#================Notes2================
+
+
+# 🔹 Bot Command: Video to Smart Frames Notes
+@bot.on_message(filters.command("frames_notes"))
+async def process_frames_notes(client, message):
+    user_id = str(message.from_user.id)
+
+    if not check_subscription(user_id):
+        await message.reply_text(
+            "🚫 Oops! Access Restricted.\n\n"
+            "🔑 You're not a premium user yet! To get exclusive access to Frames Notes, contact the admin.\n\n"
+            "✨ Become a Premium Member Now for instant access!"
+        )
+        return
+
+    msg = await message.reply("📥 Please upload your video to extract key frames for Smart Frames Notes...")
+
+    try:
+        # Wait for the user to send a video
+        video_message = await bot.listen(message.chat.id, filters.video)
+        video_path = await video_message.download()
+
+        await msg.edit("✅ Video Uploaded Successfully!\nExtracting key frames... 📸 Please wait...")
+
+        # Process video
+        frames_folder = extract_frames(video_path)
+        if not frames_folder:
+            await msg.edit("❌ Failed to extract frames. Please try again.")
+            return
+
+        # Ask the user to provide a name for the PDF
+        await msg.edit("🔧 Choose a name for your PDF or type default for the default name:")
+        response = await bot.listen(message.chat.id)
+
+        pdf_name = response.text.strip()
+        if pdf_name.lower() == "default":
+            pdf_name = "frames_notes"  # Default name if the user doesn't specify one
+
+        pdf_path = f"{pdf_name}.pdf"
+        if not frames_to_pdf(frames_folder, pdf_path):
+            await msg.edit("❌ Failed to create PDF. Please try again.")
+            return
+
+        await msg.edit("✨ Almost Done!\nPreparing your Frames Notes PDF... 📄")
+        await message.reply_document(pdf_path, caption="📄 Here are your Smart Frames Notes!\n\n📸 Key moments from your video are now captured in a PDF!")
+
+        await msg.edit("✅ PDF Sent Successfully!\nYour Smart Frames Notes are now ready for download.")
+
+    except Exception as e:
+        await msg.edit(f"❌ An error occurred: {e}")
+    finally:
+        # Clean up
+        if os.path.exists(video_path):
+            os.remove(video_path)
+        if os.path.exists(frames_folder):
+            shutil.rmtree(frames_folder)
+        if os.path.exists(pdf_path):
+            os.remove(pdf_path)
+
+
+
+
+#==============Notes3===============
+
+
+
+# 🔹 Bot Command: Video to Smart Combined Notes
+@bot.on_message(filters.command("combined_notes"))
+async def process_combined_notes(client, message):
+    user_id = str(message.from_user.id)
+
+    if not check_subscription(user_id):
+        await message.reply_text(
+            "🚫 Access Denied!\n\n"
+            "🔑 Sorry! You need a premium subscription to unlock this feature. Please contact the admin.\n\n"
+            "✨ Get Premium for combined video notes in both audio and frame format!"
+        )
+        return
+
+    msg = await message.reply("📥 Upload your video for Smart Combined Notes (Audio + Frames). I’m working on making your notes awesome... 🎥🎧")
+
+    try:
+        # Wait for the user to send a video
+        video_message = await bot.listen(message.chat.id, filters.video)
+        video_path = await video_message.download()
+
+        await msg.edit("✅ Video Uploaded Successfully!\nExtracting audio and frames... Please wait...")
+
+        # Process video (audio extraction)
+        audio_path = extract_audio(video_path)
+        if not audio_path:
+            await msg.edit("❌ Failed to extract audio. Please try again.")
+            return
+
+        text = audio_to_text(audio_path)
+        if not text:
+            await msg.edit("❌ Failed to convert audio to text. Please try again.")
+            return
+
+        # Process video (frame extraction)
+        frames_folder = extract_frames(video_path)
+        if not frames_folder:
+            await msg.edit("❌ Failed to extract frames. Please try again.")
+            return
+
+        # Ask the user to provide a name for the PDF
+        await msg.edit("🔧 Choose a name for your PDF or type default for the default name:")
+        response = await bot.listen(message.chat.id)
+
+        pdf_name = response.text.strip()
+        if pdf_name.lower() == "default":
+            pdf_name = "combined_notes"  # Default name if the user doesn't specify one
+
+        pdf_path = f"{pdf_name}.pdf"
+
+        # Create combined PDF (audio + frames)
+        if not create_combined_pdf(text, frames_folder, pdf_path):
+            await msg.edit("❌ Failed to create combined PDF. Please try again.")
+            return
+
+        await msg.edit("✨ Almost Done!\nI'm preparing your Combined Notes PDF... 📄")
+        await message.reply_document(pdf_path, caption="📄 Here are your Smart Combined Notes!\n\n📸 Audio & Frame-based notes are now combined in a single PDF!")
+
+        await msg.edit("✅ PDF Sent Successfully!\nYour Smart Combined Notes are ready for download.")
+
+    except Exception as e:
+        await msg.edit(f"❌ An error occurred: {e}")
+    finally:
+        # Clean up
+        if os.path.exists(video_path):
+            os.remove(video_path)
+        if os.path.exists(audio_path):
+            os.remove(audio_path)
+        if os.path.exists(pdf_path):
+            os.remove(pdf_path)
+        if os.path.exists(frames_folder):
+            shutil.rmtree(frames_folder)
+
+
+
+#===========Start============
+
+
+# Start command handler
+@bot.on_message(filters.command(["start"]))
+async def start_command(bot: Client, message: Message):
+    # Send a loading message
+    loading_message = await bot.send_message(
+        chat_id=message.chat.id,
+        text="Loading... ⏳🔄"
+    )
+  
+    # Choose a random image URL
+    random_image_url = random.choice(image_urls)
+    
+    # Caption for the image
+    caption = (
+        "**𝐇𝐞𝐥𝐥𝐨 𝐃𝐞𝐚𝐫 👋!**\n\n"
+        "➠ **𝐈 𝐚𝐦 𝐚 𝐓𝐞𝐱𝐭 𝐃𝐨𝐰𝐧𝐥𝐨𝐚𝐝𝐞𝐫 𝐁𝐨𝐭 𝐌𝐚𝐝𝐞 𝐖𝐢𝐭𝐡 ♥️**\n"
+        "➠ **Can Extract Videos & PDFs From Your Text File and Upload to Telegram!**\n"
+        "➠ **For Guide Use Command /guide 📖**\n\n"
+        "➠ **Use /moni Command to Download From TXT File** 📄\n\n"
+        "➠ **𝐌𝐚𝐝𝐞 𝐁𝐲:** **[SanjayKagra86](https://t.me/SanjayKagra86)🩷**"
+    )
+
+    # Send the image with caption and buttons
+    await bot.send_photo(
+        chat_id=message.chat.id,
+        photo=random_image_url,
+        caption=caption,
+        reply_markup=keyboard
+    )
+
+    # Delete the loading message
+    await loading_message.delete()
+
+
+
+#===============/Cookies================
+
+
+
+# Retrieve the cookies file path from the environment variable or set the default path
+COOKIES_FILE_PATH = os.getenv("COOKIES_FILE_PATH", "youtube_cookies.txt")
+ADMIN_ID = 5548106944  # Admin ID for restricting the command
 
 @bot.on_message(filters.command("cookies") & filters.private)
 async def cookies_handler(client: Client, m: Message):
@@ -1230,16 +1791,47 @@ CHANNELS_FILE = "channels_data.json"
 # Admin ID
 ADMIN_ID = 5548106944
 
-# ---------- Storage (Supabase-backed, with file fallback) ----------
-# All storage now lives in db.py. See SUPABASE_SCHEMA.sql for table defs.
-# Set env vars SUPABASE_URL and SUPABASE_KEY to enable Supabase; otherwise
-# the bot falls back to the original subscription_data.txt / channels_data.json files.
-from db import (
-    read_subscription_data,
-    write_subscription_data,
-    read_channels_data,
-    write_channels_data,
-)
+# Function to read subscription data
+def read_subscription_data():
+    if not os.path.exists(SUBSCRIPTION_FILE):
+        return []
+    try:
+        with open(SUBSCRIPTION_FILE, "r") as file:
+            return [line.strip().split(",") for line in file.readlines()]
+    except Exception as error:
+        print(f"Error reading subscription data: {error}")
+        return []
+
+# Function to read channels data
+def read_channels_data():
+    if not os.path.exists(CHANNELS_FILE):
+        return []
+    try:
+        with open(CHANNELS_FILE, "r") as file:
+            return json.load(file)
+    except json.JSONDecodeError:
+        print("Error: Channels data contains invalid JSON format.")
+        return []
+    except Exception as error:
+        print(f"Error reading channels data: {error}")
+        return []
+
+# Function to write subscription data
+def write_subscription_data(data):
+    try:
+        with open(SUBSCRIPTION_FILE, "w") as file:
+            for user in data:
+                file.write(",".join(user) + "\n")
+    except Exception as error:
+        print(f"Error writing subscription data: {error}")
+
+# Function to write channels data
+def write_channels_data(data):
+    try:
+        with open(CHANNELS_FILE, "w") as file:
+            json.dump(data, file, indent=4)
+    except Exception as error:
+        print(f"Error writing channels data: {error}")
 
 # Admin-only decorator
 def admin_only(func):
@@ -1463,15 +2055,12 @@ async def remove_all_channels(client, message: Message):
     await message.reply_text("✅ **All channels have been removed successfully.**")
 
 # 6. /stop - Stop the bot process
-# Global stop flags per chat — checked inside long-running /moni loop
-STOP_FLAGS = {}
-
 @bot.on_message(filters.command("stop"))
 async def stop_handler(client, message: Message):
     if message.chat.type == "private":
         user_id = str(message.from_user.id)
         subscription_data = read_subscription_data()
-        if user_id != str(ADMIN_ID) and not any(user[0] == user_id for user in subscription_data):
+        if not any(user[0] == user_id for user in subscription_data):
             await message.reply_text("😔 **You are not a premium user.**\nPlease subscribe to get access! 🔒")
             return
     else:
@@ -1480,21 +2069,44 @@ async def stop_handler(client, message: Message):
             await message.reply_text("🚫 **You are not a premium user.**\nSubscribe to unlock all features! ✨")
             return
 
-    STOP_FLAGS[message.chat.id] = True
-    await message.reply_text(
-        "♦️ **Stop signal sent.** Current task will halt after the running item finishes.\n"
-        "Send /moni again to start a new batch."
-    )
-
-@bot.on_message(filters.command("restart") & filters.private)
-async def restart_handler(client, message: Message):
-    if message.from_user.id != ADMIN_ID:
-        await message.reply_text("❌ Admin only.")
-        return
-    await message.reply_text("♻️ Restarting process...")
+    await message.reply_text("♦️ **Bot Stopped.** Restarting now...", True)
     os.execl(sys.executable, sys.executable, *sys.argv)
 
 # 7. /moni - Moni handler for premium users
+
+def get_cookies_file_path(domain):
+    """
+    Retrieves cookies for the given domain from Supabase.
+    Saves them to a default file if available, otherwise falls back to local.
+    """
+    import os
+    try:
+        import db
+        cookies_text = db.read_cookie_data(domain)
+    except Exception as e:
+        print(f"Error reading cookies from DB: {e}")
+        cookies_text = None
+        
+    file_map = {
+        "youtube.com": "youtube_cookies.txt",
+        "instagram.com": "instagram_cookies.txt"
+    }
+    default_filename = file_map.get(domain)
+    
+    if cookies_text:
+        try:
+            with open(default_filename, "w") as f:
+                f.write(cookies_text)
+            print(f"Loaded cookies from Supabase for {domain}")
+            return default_filename
+        except Exception as e:
+            print(f"Failed to write Supabase cookies: {e}")
+            
+    if default_filename and os.path.exists(default_filename):
+        return default_filename
+        
+    return None
+
 @bot.on_message(filters.command("moni"))
 async def moni_handler(client: Client, m: Message):
     if m.chat.type == "private":
@@ -1528,9 +2140,9 @@ async def moni_handler(client: Client, m: Message):
 
         # Read and process the file
         with open(x, "r") as f:
-            content = f.read().strip()
+            content_txt = f.read().strip()
 
-        lines = content.splitlines()
+        lines = content_txt.splitlines()
         links = []
 
         for line in lines:
@@ -1542,12 +2154,13 @@ async def moni_handler(client: Client, m: Message):
                     links.append(link)
                     
         os.remove(x)
-        print(len(links))
+        print(f"Found {len(links)} links")
 
-    except:
+    except Exception as e:
         await m.reply_text("∝ 𝐈𝐧𝐯𝐚𝐥𝐢𝐝 𝐟𝐢𝐥𝐞 𝐢𝐧𝐩𝐮𝐭.")
-        if os.path.exists(x):
+        if 'x' in locals() and os.path.exists(x):
             os.remove(x)
+        return
 
     await editable.edit(
         f"**∝ Total Links Found Are 🔗:** **{len(links)}**\n\n"
@@ -1557,8 +2170,8 @@ async def moni_handler(client: Client, m: Message):
     raw_text = input0.text
     await input0.delete(True)
         
-    # This is where you would set up your bot and connect the handle_command function      
-    await editable.edit("**Enter Batch Name or send d for grabing from text filename.**")
+    # Ask for Batch Name
+    await editable.edit("**Enter Batch Name or send d for grabbing from text filename.**")
     input1: Message = await bot.listen(editable.chat.id)
     raw_text0 = input1.text
     await input1.delete(True)
@@ -1567,6 +2180,7 @@ async def moni_handler(client: Client, m: Message):
     else:
         b_name = raw_text0
         
+    # Ask for Resolution
     await editable.edit("∝ 𝐄𝐧𝐭𝐞𝐫 𝐄𝐞𝐬𝐨𝐥𝐮𝐭𝐢𝐨𝐧 🎬\n☞ 144,240,360,480,720,1080\nPlease Choose Quality")
     input2: Message = await bot.listen(editable.chat.id)
     raw_text2 = input2.text
@@ -1587,550 +2201,368 @@ async def moni_handler(client: Client, m: Message):
         else: 
             res = "UN"
     except Exception:
-            res = "UN"
+        res = "UN"
     
-    
+    # Ask for Hyperlink Mode
     await editable.edit("**Do you want to enable hyperlink mode? Send `yes` for hyperlink or `no` for plain text.**")
-
-    # Listen for the user's response (hyperlink preference)
     input3: Message = await bot.listen(editable.chat.id)
     hyperlink_response = input3.text.strip().lower()
-
-    # Delete the user's message after reading it
     await input3.delete()
 
-    # Ask for the user's name
+    # Ask for Credits Name
     await editable.edit("**Enter Your Name or send `de` for default name**")
     input_name: Message = await bot.listen(editable.chat.id)
     raw_text3 = input_name.text.strip()
-
-    # Delete the user's message after reading it
     await input_name.delete()
 
     # Default values
     default_url = "https://t.me/addlist/WLEOw31Nowo4MzY1"
-    default_name = "<u><b>A Broken Guy</b></u> 💔🥀"  # Default name if user types 'de' or 'De'
+    default_name = "<u><b>A Broken Guy</b></u> 💔🥀"
 
     # Final credit generation
     if hyperlink_response == 'yes':
         if raw_text3.lower() == 'de':
-            CR = f"[{default_name}]({default_url})"  # Hyperlink with default name
+            CR = f"[{default_name}]({default_url})"
         elif raw_text3:
-            CR = f"[{raw_text3}]({default_url})"  # Hyperlink with user input
+            CR = f"[{raw_text3}]({default_url})"
         else:
-            CR = f"[{default_name}]({default_url})"  # Default name if input is empty
+            CR = f"[{default_name}]({default_url})"
     else:
         if raw_text3.lower() == 'de':
-            CR = default_name  # Plain text with default name
+            CR = default_name
         elif raw_text3:
-            CR = raw_text3  # Plain text with user input
+            CR = raw_text3
         else:
-            CR = default_name  # Default name if input is empty
+            CR = default_name
 
     # Send the final result
     await editable.edit(f"Your selected credit: {CR}")
    
-    await editable.edit(
-        "🌄 Send the **Thumb URL** OR upload a **photo** as thumbnail.\n"
-        "Send `no` if you don't want a thumbnail."
-    )
-    input6 = await bot.listen(editable.chat.id)
-
+    # Ask for Thumbnail
+    await editable.edit("🌄 Now send the Thumb url, upload a photo, or send `no` if you don't want a thumbnail:")
+    input6: Message = await bot.listen(editable.chat.id)
+    
     thumb = "no"
-    try:
-        if input6.photo:
-            # User sent a photo — download and convert to jpg
-            tpath = await input6.download(file_name="thumb_input")
-            try:
-                from PIL import Image
-                im = Image.open(tpath).convert("RGB")
-                im.save("thumb.jpg", "JPEG")
-                thumb = "thumb.jpg"
-            except Exception as _e:
-                # fallback: just rename
-                import shutil
-                shutil.copy(tpath, "thumb.jpg")
-                thumb = "thumb.jpg"
-            try: os.remove(tpath)
-            except: pass
-        elif input6.document and (input6.document.mime_type or "").startswith("image/"):
-            tpath = await input6.download(file_name="thumb_doc")
-            try:
-                from PIL import Image
-                im = Image.open(tpath).convert("RGB")
-                im.save("thumb.jpg", "JPEG")
-                thumb = "thumb.jpg"
-            except Exception:
-                import shutil
-                shutil.copy(tpath, "thumb.jpg")
-                thumb = "thumb.jpg"
-            try: os.remove(tpath)
-            except: pass
+    if input6.photo:
+        await editable.edit("📥 Downloading photo thumbnail...")
+        thumb = await input6.download(file_name="thumb.jpg")
+    elif input6.text:
+        raw_thumb = input6.text.strip()
+        if raw_thumb.startswith("http://") or raw_thumb.startswith("https://"):
+            await editable.edit("📥 Downloading thumbnail URL...")
+            getstatusoutput(f"wget '{raw_thumb}' -O 'thumb.jpg'")
+            thumb = "thumb.jpg"
         else:
-            raw_text6 = (input6.text or "").strip()
-            if raw_text6.lower() == "no" or not raw_text6:
-                thumb = "no"
-            elif raw_text6.startswith("http://") or raw_text6.startswith("https://"):
-                # Download + normalize via Pillow so Telegram accepts it
-                import requests as _rq
-                try:
-                    r = _rq.get(raw_text6, timeout=30)
-                    with open("thumb_raw", "wb") as _f:
-                        _f.write(r.content)
-                    from PIL import Image
-                    im = Image.open("thumb_raw").convert("RGB")
-                    im.save("thumb.jpg", "JPEG")
-                    thumb = "thumb.jpg"
-                    try: os.remove("thumb_raw")
-                    except: pass
-                except Exception as _e:
-                    print(f"Thumb URL download failed: {_e}")
-                    thumb = "no"
-            else:
-                thumb = "no"
-    except Exception as _e:
-        print(f"Thumb handling error: {_e}")
-        thumb = "no"
+            thumb = "no"
+            
+    await input6.delete(True)
+    await editable.delete()
 
-    try: await input6.delete(True)
-    except: pass
-    try: await editable.delete()
-    except: pass
-
-    if len(links) == 1:
-        count = 1
-    else:
-        count = int(raw_text)
-    
     if len(links) == 1:
         count = 1
     else:
         count = int(raw_text)
 
     try:
-        # Assuming links is a list of lists and you want to process the second element of each sublist
-        # Pre-fetch: detect TXT lines whose URL returns a JSON response
-        # (RWA-style: {"success": true, "data": {"links": [...]}}) and expand them.
-        import aiohttp as _aiohttp
-        async def _expand_json_links(_links):
-            """For each (title, host_url) pair, if URL returns a JSON object with
-            {'success': True, 'data': {'links': [...]}} or {'data': {'links': [...]}}
-            expand it into many entries. Otherwise keep as-is."""
-            expanded = []
-            for pair in _links:
-                if len(pair) < 2:
-                    expanded.append(pair); continue
-                _title, _host = pair[0], pair[1]
-                _full = ("https://" + _host) if not _host.startswith(("http://","https://")) else _host
-                try:
-                    async with _aiohttp.ClientSession(timeout=_aiohttp.ClientTimeout(total=30)) as _sess:
-                        async with _sess.get(_full, headers={"User-Agent":"Mozilla/5.0"}) as _r:
-                            ctype = _r.headers.get("Content-Type","").lower()
-                            if "json" not in ctype and not _full.endswith(".json"):
-                                expanded.append(pair); continue
-                            _data = await _r.json(content_type=None)
-                except Exception:
-                    expanded.append(pair); continue
-                # Try success format
-                inner_links = None
-                if isinstance(_data, dict):
-                    inner = _data.get("data") if isinstance(_data.get("data"), dict) else _data
-                    if isinstance(inner, dict) and isinstance(inner.get("links"), list):
-                        inner_links = inner["links"]
-                if not inner_links:
-                    expanded.append(pair); continue
-                for jl in inner_links:
-                    if not isinstance(jl, dict): continue
-                    jurl = jl.get("url") or jl.get("originalUrl")
-                    jtitle = jl.get("title") or _title
-                    if not jurl: continue
-                    # Strip scheme to match existing format [title, host]
-                    jurl_clean = jurl.replace("https://","").replace("http://","")
-                    expanded.append([jtitle, jurl_clean])
-            return expanded
-
-        try:
-            links = await _expand_json_links(links)
-            print(f"After JSON expansion: {len(links)} total links")
-            await m.reply_text(f"🔗 After JSON expansion: **{len(links)}** total links")
-        except Exception as _e:
-            print(f"JSON expansion error: {_e}")
-
-        STOP_FLAGS.pop(m.chat.id, None)  # reset stop flag at start of batch
-
         for i in range(count - 1, len(links)):
-            # /stop respect
-            if STOP_FLAGS.get(m.chat.id):
-                await m.reply_text("🛑 **Stopped by /stop command.**")
-                STOP_FLAGS.pop(m.chat.id, None)
-                break
-
-            # Replace parts of the URL as needed
-            V = links[i][1].replace("file/d/","uc?export=download&id=")\
-               .replace("www.youtube-nocookie.com/embed", "youtu.be")\
-               .replace("?modestbranding=1", "")\
-               .replace("/view?usp=sharing","")\
-               .replace("youtube.com/embed/", "youtube.com/watch?v=")
-            
-            url = "https://" + V
-            
-            if "acecwply" in url:
-                cmd = f'yt-dlp -o "{name}.%(ext)s" -f "bestvideo[height<={raw_text2}]+bestaudio" --hls-prefer-ffmpeg --no-keep-video --remux-video mkv --no-warning "{url}"'
+            try:
+                # Replace parts of the URL as needed
+                V = links[i][1].replace("file/d/","uc?export=download&id=")\
+                   .replace("www.youtube-nocookie.com/embed", "youtu.be")\
+                   .replace("?modestbranding=1", "")\
+                   .replace("/view?usp=sharing","")\
+                   .replace("youtube.com/embed/", "youtube.com/watch?v=")
                 
-
-            if "visionias" in url:
-                async with ClientSession() as session:
-                    async with session.get(url, headers={'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.9', 'Accept-Language': 'en-US,en;q=0.9', 'Cache-Control': 'no-cache', 'Connection': 'keep-alive', 'Pragma': 'no-cache', 'Referer': 'http://www.visionias.in/', 'Sec-Fetch-Dest': 'iframe', 'Sec-Fetch-Mode': 'navigate', 'Sec-Fetch-Site': 'cross-site', 'Upgrade-Insecure-Requests': '1', 'User-Agent': 'Mozilla/5.0 (Linux; Android 12; RMX2121) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/107.0.0.0 Mobile Safari/537.36', 'sec-ch-ua': '"Chromium";v="107", "Not=A?Brand";v="24"', 'sec-ch-ua-mobile': '?1', 'sec-ch-ua-platform': '"Android"',}) as resp:
-                        text = await resp.text()
-                        url = re.search(r"(https://.*?playlist.m3u8.*?)\"", text).group(1)
-
-            elif 'classplusapp' in url:
-                headers = {
-                    'Host': 'api.classplusapp.com',
-                    'x-access-token': 'eyJjb3Vyc2VJZCI6IjQ1NjY4NyIsInR1dG9ySWQiOm51bGwsIm9yZ0lkIjo0ODA2MTksImNhdGVnb3J5SWQiOm51bGx9',
-                    'user-agent': 'Mobile-Android',
-                    'app-version': '1.4.37.1',
-                    'api-version': '18',
-                    'device-id': '5d0d17ac8b3c9f51',
-                    'device-details':'2848b866799971ca_2848b8667a33216c_SDK-30',
-                    'accept-encoding': 'gzip, deflate'
-                }
+                url = "https://" + V
+                name1 = links[i][0].replace("\t", "").replace(":", "").replace("/", "").replace("+", "").replace("#", "").replace("|", "").replace("@", "").replace("*", "").replace(".", "").replace("https", "").replace("http", "").strip()
+                name = f'{str(count).zfill(3)}) {name1[:60]}'
                 
-                params = {'url': url}
-                response = requests.get('https://api.classplusapp.com/cams/uploader/video/jw-signed-url', headers=headers, params=params)                
-                url = response.json()['url']
-
-            elif "tencdn.classplusapp" in url or "media-cdn-alisg.classplusapp.com" in url or "media-cdn.classplusapp.com" in url:
-             headers = {'Host': 'api.classplusapp.com', 'x-access-token': 'eyJjb3Vyc2VJZCI6IjQ1NjY4NyIsInR1dG9ySWQiOm51bGwsIm9yZ0lkIjo0ODA2MTksImNhdGVnb3J5SWQiOm51bGx9', 'user-agent': 'Mobile-Android', 'app-version': '1.4.37.1', 'api-version': '18', 'device-id': '5d0d17ac8b3c9f51', 'device-details': '2848b866799971ca_2848b8667a33216c_SDK-30', 'accept-encoding': 'gzip'}
-             params = {'url': url}
-             response = requests.get('https://api.classplusapp.com/cams/uploader/video/jw-signed-url', headers=headers, params=params)
-             url = response.json()['url']
-
-            # Sanitizing the name
-            name1 = links[i][0].replace("\t", "").replace(":", "").replace("/", "").replace("+", "").replace("#", "").replace("|", "").replace("@", "").replace("*", "").replace(".", "").replace("https", "").replace("http", "").strip()
-            name = f'{str(count).zfill(3)}) {name1[:60]}'
-
-            if "streamtape.to" in url:
-                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
-
-            elif "cdnamz.me" in url:
-                # Replace these with your actual values
-                user_agent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
-                referer = "https://example.com/video-page"
-                cookies = "session_id=abc123xyz"
-
-                cmd = f'yt-dlp -o "{name}.mp4" --add-header "User-Agent: {user_agent}" --add-header "Referer: {referer}" --add-header "Cookie: {cookies}" "{url}"'
-
-            elif "m4uplay.com" in url:
-                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
-    
-            elif "gofile.io" in url:
-                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
-  
-            elif "bilibili.com" in url:
-                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
-
-            elif "twitch.tv" in url:
-                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
-
-            elif "dailymotion.com" in url:
-                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
-
-            elif "facebook.com" in url:
-                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
-
-            elif "tiktok.com" in url:
-                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
-
-            elif "bitchute.com" in url:
-                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
-
-            elif "x.com" in url or "twitter.com" in url:
-                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
-
-             # Additional platforms added
-            elif "vimeo.com" in url:
-                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
-
-            elif "periscope.tv" in url:
-                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
-
-            elif "peertube" in url:
-                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
-     
-            elif "metacafe.com" in url:
-                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
-
-            elif "archive.org" in url:
-                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
-
-            elif "rumble.com" in url:
-                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
-
-            elif "vk.com" in url:
-                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
- 
-            elif "zippyshare.com" in url:
-                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
-
-            elif "coub.com" in url:
-                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
-
-            elif "giphy.com" in url:
-                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
-
-            elif "soundcloud.com" in url:
-                cmd = f'yt-dlp -o "{name}.mp3" "{url}"'
-
-            elif "mixcloud.com" in url:
-                cmd = f'yt-dlp -o "{name}.mp3" "{url}"'
-
-            elif "flickr.com" in url:
-                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
-
-            elif "xvideos.com" in url:
-                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
-
-            elif "pornhub.com" in url:
-                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
-
-            elif "xhamster.com" in url:
-                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
-
-            elif "redtube.com" in url:
-                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
-
-            elif "tnaflix.com" in url:
-                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
-
-            elif "spankbang.com" in url:
-                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
-
-            elif "beeg.com" in url:
-                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
-
-            elif "youporn.com" in url:
-                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
-
-            
-            # Handle master.mpd URLs
-            elif '/master.mpd' in url:
-                id = url.split("/")[-2]
-                url = "https://d26g5bnklkwsh4.cloudfront.net/" + id + "/master.m3u8"
-
-            # Sanitizing the name
-            name1 = links[i][0].replace("\t", "").replace(":", "").replace("/", "").replace("+", "").replace("#", "").replace("|", "").replace("@", "").replace("*", "").replace(".", "").replace("https", "").replace("http", "").strip()
-            name = f'{str(count).zfill(3)}) {name1[:60]}'
-
-            # For master.mpd, handle m3u8 URL download
-            if "/master.mpd" in url:
-                if "https://sec1.pw.live/" in url:
-                    url = url.replace("https://sec1.pw.live/", "https://d1d34p8vz63oiq.cloudfront.net/")
-
-                # Command to download m3u8 file
-                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
-                subprocess.run(cmd, shell=True)
+                # --- Robust JSON Response Uploader logic integrated here ---
+                is_direct_url = False
                 
-            if "edge.api.brightcove.com" in url:
-                bcov = 'bcov_auth=eyJ0eXAiOiJKV1QiLCJhbGciOiJSUzI1NiJ9.eyJpYXQiOjE3MjQyMzg3OTEsImNvbiI6eyJpc0FkbWluIjpmYWxzZSwiYXVzZXIiOiJVMFZ6TkdGU2NuQlZjR3h5TkZwV09FYzBURGxOZHowOSIsImlkIjoiZEUxbmNuZFBNblJqVEROVmFWTlFWbXhRTkhoS2R6MDkiLCJmaXJzdF9uYW1lIjoiYVcxV05ITjVSemR6Vm10ak1WUlBSRkF5ZVNzM1VUMDkiLCJlbWFpbCI6Ik5Ga3hNVWhxUXpRNFJ6VlhiR0ppWTJoUk0wMVdNR0pVTlU5clJXSkRWbXRMTTBSU2FHRnhURTFTUlQwPSIsInBob25lIjoiVUhVMFZrOWFTbmQ1ZVcwd1pqUTViRzVSYVc5aGR6MDkiLCJhdmF0YXIiOiJLM1ZzY1M4elMwcDBRbmxrYms4M1JEbHZla05pVVQwOSIsInJlZmVycmFsX2NvZGUiOiJOalZFYzBkM1IyNTBSM3B3VUZWbVRtbHFRVXAwVVQwOSIsImRldmljZV90eXBlIjoiYW5kcm9pZCIsImRldmljZV92ZXJzaW9uIjoiUShBbmRyb2lkIDEwLjApIiwiZGV2aWNlX21vZGVsIjoiU2Ftc3VuZyBTTS1TOTE4QiIsInJlbW90ZV9hZGRyIjoiNTQuMjI2LjI1NS4xNjMsIDU0LjIyNi4yNTUuMTYzIn19.snDdd-PbaoC42OUhn5SJaEGxq0VzfdzO49WTmYgTx8ra_Lz66GySZykpd2SxIZCnrKR6-R10F5sUSrKATv1CDk9ruj_ltCjEkcRq8mAqAytDcEBp72-W0Z7DtGi8LdnY7Vd9Kpaf499P-y3-godolS_7ixClcYOnWxe2nSVD5C9c5HkyisrHTvf6NFAuQC_FD3TzByldbPVKK0ag1UnHRavX8MtttjshnRhv5gJs5DQWj4Ir_dkMcJ4JaVZO3z8j0OxVLjnmuaRBujT-1pavsr1CCzjTbAcBvdjUfvzEhObWfA1-Vl5Y4bUgRHhl1U-0hne4-5fF0aouyu71Y6W0eg'
-                url = url.split("bcov_auth")[0]+bcov
-
-            if "instagram.com" in url:
-                _ic = f' --cookies "{INSTAGRAM_COOKIES_PATH}"' if os.path.exists(INSTAGRAM_COOKIES_PATH) else ""
-                cmd = (
-                    f'yt-dlp{_ic} --no-warnings --no-mtime '
-                    f'--merge-output-format mp4 -o "{name}.mp4" "{url}"'
-                )
-               
-            if "youtu" in url:
-                ytf = f"b[height<={raw_text2}][ext=mp4]/bv[height<={raw_text2}][ext=mp4]+ba[ext=m4a]/b[ext=mp4]"
-            else:
-                ytf = f"b[height<={raw_text2}]/bv[height<={raw_text2}]+ba/b/bv+ba"
-            
-            if "jw-prod" in url:
-                cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
-
-            if "embed" in url:
-                ytf = f"bestvideo[height<={raw_text2}]+bestaudio/best[height<={raw_text2}]"
-                cmd = f'yt-dlp -f "{ytf}" "{url}" -o "{name}.mp4"'
-           
-            elif "youtube.com" in url or "youtu.be" in url:
-                _yt_cookies = f' --cookies "{COOKIES_FILE_PATH}"' if os.path.exists(COOKIES_FILE_PATH) else ""
-                cmd = (
-                    f'yt-dlp{_yt_cookies} -f "{ytf}" '
-                    f'--no-warnings --no-playlist --no-mtime '
-                    f'--merge-output-format mp4 '
-                    f'--extractor-args "youtube:player_client=android,web" '
-                    f'"{url}" -o "{name}.mp4"'
-                )
-
-            else:
-                # Generic yt-dlp — works for ALL ytdlp-supported sites
-                # (Instagram, Threads, Reddit, Snapchat, Kick, LinkedIn, Twitch clips,
-                # Streamable, Bitchute, Rumble, Odysee, Bilibili, Niconico, etc.)
-                _cookie_flag = ""
-                if os.path.exists(COOKIES_FILE_PATH):
-                    _cookie_flag = f' --cookies "{COOKIES_FILE_PATH}"'
-                if "instagram.com" in url and os.path.exists(INSTAGRAM_COOKIES_PATH):
-                    _cookie_flag = f' --cookies "{INSTAGRAM_COOKIES_PATH}"'
-                cmd = (
-                    f'yt-dlp{_cookie_flag} -f "{ytf}" '
-                    f'--no-warnings --no-playlist --no-mtime '
-                    f'--merge-output-format mp4 '
-                    f'"{url}" -o "{name}.mp4"'
-                )
-        
+                # If the URL is a known direct video, document, or audio link, bypass JSON fetching
+                if any(keyword in url.lower() for keyword in [
+                    "youtube.com", "youtu.be", "instagram.com", "drive.google.com", 
+                    "google.com/drive", ".pdf", ".jpg", ".jpeg", ".png", ".html", 
+                    ".ws", ".mp4", ".mkv", ".m3u8", ".mpd", "classplusapp", "visionias", "acecwply"
+                ]):
+                    is_direct_url = True
                 
-            try:                
-                cc = f'**🎥 VIDEO ID: {str(count).zfill(3)}.\n\n📄 Title: {name1} {res} ⎳𝓸𝓿𝓮❥❤️━━╬٨ﮩSanju٨ـﮩـ Love❥.mkv\n\n<pre><code>🔖 Batch Name: {b_name}</code></pre>\n\n📥 Extracted By : {CR}**'
-                cc1 = f'**📁 FILE ID: {str(count).zfill(3)}.\n\n📄 Title: {name1} 𝄟✮͢🦋⃟≛⃝m✮⃝oni.pdf \n\n<pre><code>🔖 Batch Name: {b_name}</code></pre>\n\n📥 Extracted By : {CR}**'
-                cc2 = f'**📁 FILE ID: {str(count).zfill(3)}.\n\n📄 Title: {name1} 𝄟✮͢🦋⃟≛⃝m✮⃝oni.html \n\n<pre><code>🔖 Batch Name: {b_name}</code></pre>\n\n📥 Extracted By : {CR}**'
-                cc3 = f'**📷 IMAGE ID: {str(count).zfill(3)}.\n\n📄 Title: {name1} 𝄟✮͢🦋⃟≛⃝m✮⃝oni.png \n\n<pre><code>🔖 Batch Name: {b_name}</code></pre>\n\n📥 Extracted By : {CR}**'
-                                                 
-                if "drive" in url:
-                    try:
-                        ka = await helper.download(url, name)
-                        copy = await bot.send_document(chat_id=m.chat.id,document=ka, caption=cc1)
-                        count+=1
-                        os.remove(ka)
-                        time.sleep(1)
-                    except FloodWait as e:
-                        await m.reply_text(str(e))
-                        time.sleep(2)
-                        continue
+                all_download_items = []
                 
-                elif ".pdf" in url:
-                    try:
-                        await asyncio.sleep(2)
-                        # Replace spaces with %20 in the URL
-                        url = url.replace(" ", "%20")
- 
-                        # Create a cloudscraper session
-                        scraper = cloudscraper.create_scraper()
-
-                        # Send a GET request to download the PDF
-                        response = scraper.get(url)
-
-                        # Check if the response status is OK
-                        if response.status_code == 200:
-                            # Write the PDF content to a file
-                            with open(f'{name}.pdf', 'wb') as file:
-                                file.write(response.content)
-
-                            # Send the PDF document
-                            await asyncio.sleep(2)
-                            copy = await bot.send_document(chat_id=m.chat.id, document=f'{name}.pdf', caption=cc1)
-                            count += 1
-
-                            # Remove the PDF file after sending
-                            os.remove(f'{name}.pdf')
-                        else:
-                            await m.reply_text(f"Failed to download PDF: {response.status_code} {response.reason}")
-
-                    except FloodWait as e:
-                        await m.reply_text(str(e))
-                        await asyncio.sleep(2)  # Use asyncio.sleep for non-blocking sleep
-                        return  # Exit the function to avoid continuation
-
-                # Handling .ws URLs
-                elif ".ws" in url:
-                    try:
-                        await asyncio.sleep(2)
-                        url = url.replace(" ", "%20")
-                        scraper = cloudscraper.create_scraper()
-                        response = scraper.get(url)
-                        response.encoding = 'utf-8'
-                        
-
-                        if response.status_code == 200:
-                            # Sanitize file name
-                            import re
-                            safe_name = name.replace(' ', '_')  # Replace spaces with underscores
-                            # safe_name = re.sub(r'[^\w\s-]', '', name)  # Remove unsafe characters
-                            # safe_name = safe_name.strip().replace(' ', '_')  # Replace spaces with underscores
-                            file_path = f"{safe_name}.html"
-
-                            # Write response content to HTML file
-                            with open(file_path, "w", encoding="utf-8") as file:
-                                file.write(response.text)
-
-                            # Parse and clean content
-                            from bs4 import BeautifulSoup
-                            with open(file_path, "r", encoding="utf-8") as file:
-                                soup = BeautifulSoup(file.read(), "html.parser")
-                            clean_text = ' '.join(soup.get_text().split())
-
-                            # Send the cleaned file or use further
-                            await asyncio.sleep(2)
-                            copy = await bot.send_document(chat_id=m.chat.id, document=file_path, caption=cc2)
-                            count += 1
-
-                        else:
-                            await m.reply_text(f"Failed to download HTML file: {response.status_code} {response.reason}")
-
-                    except Exception as e:
-                        await m.reply_text(f"Error: {str(e)}")
-
-                    finally:
-                        # Ensure file cleanup
-                        if os.path.exists(file_path):
-                            os.remove(file_path)
-                        
-            
-                # Handling image formats (JPEG, PNG, etc.)
-                elif any(ext in url.lower() for ext in [".jpg", ".jpeg", ".png"]):
-                    try:
-                        await asyncio.sleep(2)  # Use asyncio.sleep for non-blocking sleep
-                        # Replace spaces with %20 in the URL
-                        url = url.replace(" ", "%20")
-
-                        # Create a cloudscraper session for image download
-                        scraper = cloudscraper.create_scraper()
-
-                        # Send a GET request to download the image
-                        response = scraper.get(url)
-
-                        # Check if the response status is OK
-                        if response.status_code == 200:
-                            # Write the image content to a file
-                            with open(f'{name}.jpg', 'wb') as file:  # Save as JPG (or PNG if you want)
-                                file.write(response.content)
-
-                            # Send the image document
-                            await asyncio.sleep(2)  # Non-blocking sleep
-                            copy = await bot.send_photo(chat_id=m.chat.id, photo=f'{name}.jpg', caption=cc3)
-                            count += 1
-
-                            # Remove the image file after sending
-                            os.remove(f'{name}.jpg')
-
-                        else:
-                            await m.reply_text(f"Failed to download Image: {response.status_code} {response.reason}")
-
-                    except FloodWait as e:
-                        await m.reply_text(str(e))
-                        await asyncio.sleep(2)  # Use asyncio.sleep for non-blocking sleep
-                        return  # Exit the function to avoid continuation
-
-                    except Exception as e:
-                        await m.reply_text(f"An error occurred: {str(e)}")
-                        await asyncio.sleep(2)  # You can replace this with more specific
-                        continue
-
-            
+                if is_direct_url:
+                    # Direct URL fallback: add directly
+                    all_download_items.append({
+                        "title": name1,
+                        "url": url,
+                        "type": "pdf" if (".pdf" in url.lower()) else "video"
+                    })
                 else:
-                    # Enhanced Show message
-                    Show = f"""❊⟱ 𝐃𝐨𝐰𝐧𝐥𝐨𝐚𝐝𝐢𝐧𝐠 ⟱❊ »\n\n📄 **Title:** `{name}`\n⌨ **Quality:** {raw_text2}\n"""
+                    # Potential JSON API: Try fetching JSON payload
+                    try:
+                        print(f"🔗 Fetching JSON from API URL: {url}")
+                        headers = {
+                            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+                        }
+                        resp = requests.get(url, headers=headers, timeout=15)
+                        if resp.status_code == 200:
+                            try:
+                                json_data = resp.json()
+                                if isinstance(json_data, dict) and json_data.get("success"):
+                                    extracted_links = []
+                                    # Parse structure: {"success": true, "data": {"links": [{"url": "...", "title": "...", "type": "video|pdf"}]}}
+                                    data = json_data.get("data", {})
+                                    links_list = data.get("links", [])
+                                    for link in links_list:
+                                        if isinstance(link, dict):
+                                            l_type = link.get("type", "").lower()
+                                            l_title = link.get("title", "")
+                                            l_url = link.get("url")
+                                            if l_url:
+                                                extracted_links.append({
+                                                    "title": l_title,
+                                                    "url": l_url,
+                                                    "type": l_type
+                                                })
+                                    
+                                    # Robust matching logic to find correct video and matching PDF for name1 (txt_title)
+                                    matched_links = []
+                                    clean_txt_title = name1.lower().strip()
+                                    # Clean common prefixes and suffixes
+                                    clean_txt_title = re.sub(r'^\d+[\s\)\.\-\_]+', '', clean_txt_title).strip()
+                                    clean_txt_title = re.sub(r'\b\d{3,4}p\b', '', clean_txt_title).strip()
+                                    
+                                    for link in extracted_links:
+                                        json_title = link.get('title', '').lower().strip()
+                                        json_title_clean = re.sub(r'^\d+[\s\)\.\-\_]+', '', json_title).strip()
+                                        json_title_clean = re.sub(r'\b\d{3,4}p\b', '', json_title_clean).strip()
+                                        
+                                        # Fuzzy substring match
+                                        if (clean_txt_title in json_title_clean or 
+                                            json_title_clean in clean_txt_title or
+                                            any(word in json_title_clean for word in clean_txt_title.split() if len(word) > 3)):
+                                            matched_links.append(link)
+                                    
+                                    # Use matched links if found, otherwise use all extracted links
+                                    final_items = matched_links if matched_links else extracted_links
+                                    for item in final_items:
+                                        all_download_items.append({
+                                            "title": item.get("title", name1),
+                                            "url": item.get("url"),
+                                            "type": item.get("type", "video")
+                                        })
+                                    print(f"✅ Extracted {len(all_download_items)} matching links from JSON API")
+                            except Exception as json_err:
+                                print(f"⚠️ Failed to parse response as JSON: {json_err}")
+                    except Exception as req_err:
+                        print(f"⚠️ API fetch error: {req_err}")
+                    
+                    # If JSON extraction was empty or failed, fallback to direct URL download
+                    if not all_download_items:
+                        print(f"⚠️ JSON extraction empty or failed. Falling back to direct URL download for: {name1}")
+                        all_download_items.append({
+                            "title": name1,
+                            "url": url,
+                            "type": "pdf" if (".pdf" in url.lower()) else "video"
+                        })
                 
-                    # Enhanced prog message
-                    prog = await m.reply_text(f"""**Downloading Video...**\n\n📄 **Title:** `{name}`\n⌨ **Quality:** {raw_text2}\n\n⚡ **Bot Made By 𝄟✮͢🦋⃟≛⃝m✮⃝oni🩷**""")
-               
-                    res_file = await helper.download_video(url, cmd, name)
-                    filename = res_file
-                    await prog.delete(True)
-                    await helper.send_vid(bot, m, cc, filename, thumb, name, prog)
-                    count += 1
-                    time.sleep(1)
+                # Process each item
+                for item in all_download_items:
+                    item_url = item.get("url")
+                    item_title = item.get("title", name1)
+                    item_type = item.get("type", "video")
+                    
+                    # Sanitize item title
+                    item_name_clean = item_title.replace("\t", "").replace(":", "").replace("/", "").replace("+", "").replace("#", "").replace("|", "").replace("@", "").replace("*", "").replace(".", "").replace("https", "").replace("http", "").strip()
+                    item_name = f'{str(count).zfill(3)}) {item_name_clean[:60]}'
+                    
+                    cc = f'**🎥 VIDEO ID: {str(count).zfill(3)}.\n\n📄 Title: {item_name_clean} {res} ⎳𝓸𝓿𝓮❥❤️━━╬٨ﮩSanju٨ـﮩـ Love❥.mkv\n\n<pre><code>🔖 Batch Name: {b_name}</code></pre>\n\n📥 Extracted By : {CR}**'
+                    cc1 = f'**📁 FILE ID: {str(count).zfill(3)}.\n\n📄 Title: {item_name_clean} 𝄟✮͢🦋⃟≛⃝m✮⃝oni.pdf \n\n<pre><code>🔖 Batch Name: {b_name}</code></pre>\n\n📥 Extracted By : {CR}**'
+                    cc2 = f'**📁 FILE ID: {str(count).zfill(3)}.\n\n📄 Title: {item_name_clean} 𝄟✮͢🦋⃟≛⃝m✮⃝oni.html \n\n<pre><code>🔖 Batch Name: {b_name}</code></pre>\n\n📥 Extracted By : {CR}**'
+                    cc3 = f'**📷 IMAGE ID: {str(count).zfill(3)}.\n\n📄 Title: {item_name_clean} 𝄟✮͢🦋⃟≛⃝m✮⃝oni.png \n\n<pre><code>🔖 Batch Name: {b_name}</code></pre>\n\n📥 Extracted By : {CR}**'
+                    
+                    print(f"📥 Downloading item: {item_name} ({item_type}) from: {item_url}")
+                    
+                    # Fetch dynamic cookies from Supabase/local file
+                    cookies_file = get_cookies_file_path("youtube.com")
+                    cookies_arg = f'--cookies "{cookies_file}"' if cookies_file else ''
+                    
+                    insta_cookies_file = get_cookies_file_path("instagram.com")
+                    insta_cookies_arg = f'--cookies "{insta_cookies_file}"' if insta_cookies_file else ''
+                    
+                    if "drive" in item_url:
+                        try:
+                            ka = await helper.download(item_url, item_name)
+                            copy = await bot.send_document(chat_id=m.chat.id, document=ka, caption=cc1)
+                            count += 1
+                            os.remove(ka)
+                            await asyncio.sleep(1)
+                        except FloodWait as e:
+                            await m.reply_text(str(e))
+                            await asyncio.sleep(2)
+                            continue
+                    
+                    elif item_type == "pdf" or ".pdf" in item_url.lower():
+                        try:
+                            await asyncio.sleep(2)
+                            item_url_escaped = item_url.replace(" ", "%20")
+                            scraper = cloudscraper.create_scraper()
+                            response = scraper.get(item_url_escaped)
+                            
+                            if response.status_code == 200:
+                                pdf_file_path = f'{item_name}.pdf'
+                                with open(pdf_file_path, 'wb') as file:
+                                    file.write(response.content)
+                                
+                                await asyncio.sleep(2)
+                                copy = await bot.send_document(chat_id=m.chat.id, document=pdf_file_path, caption=cc1)
+                                count += 1
+                                os.remove(pdf_file_path)
+                            else:
+                                await m.reply_text(f"Failed to download PDF: {response.status_code} {response.reason}")
+                        except FloodWait as e:
+                            await m.reply_text(str(e))
+                            await asyncio.sleep(2)
+                            return
+                        except Exception as e:
+                            await m.reply_text(f"Error downloading PDF: {e}")
+                    
+                    elif ".ws" in item_url.lower():
+                        try:
+                            await asyncio.sleep(2)
+                            item_url_escaped = item_url.replace(" ", "%20")
+                            scraper = cloudscraper.create_scraper()
+                            response = scraper.get(item_url_escaped)
+                            response.encoding = 'utf-8'
+                            
+                            if response.status_code == 200:
+                                safe_name = item_name.replace(' ', '_')
+                                file_path = f"{safe_name}.html"
+                                with open(file_path, "w", encoding="utf-8") as file:
+                                    file.write(response.text)
+                                
+                                from bs4 import BeautifulSoup
+                                with open(file_path, "r", encoding="utf-8") as file:
+                                    soup = BeautifulSoup(file.read(), "html.parser")
+                                clean_text = ' '.join(soup.get_text().split())
+                                
+                                await asyncio.sleep(2)
+                                copy = await bot.send_document(chat_id=m.chat.id, document=file_path, caption=cc2)
+                                count += 1
+                            else:
+                                await m.reply_text(f"Failed to download HTML file: {response.status_code} {response.reason}")
+                        except Exception as e:
+                            await m.reply_text(f"Error: {str(e)}")
+                        finally:
+                            if 'file_path' in locals() and os.path.exists(file_path):
+                                os.remove(file_path)
+                    
+                    elif any(ext in item_url.lower() for ext in [".jpg", ".jpeg", ".png"]):
+                        try:
+                            await asyncio.sleep(2)
+                            item_url_escaped = item_url.replace(" ", "%20")
+                            scraper = cloudscraper.create_scraper()
+                            response = scraper.get(item_url_escaped)
+                            
+                            if response.status_code == 200:
+                                image_file_path = f'{item_name}.jpg'
+                                with open(image_file_path, 'wb') as file:
+                                    file.write(response.content)
+                                
+                                await asyncio.sleep(2)
+                                copy = await bot.send_photo(chat_id=m.chat.id, photo=image_file_path, caption=cc3)
+                                count += 1
+                                os.remove(image_file_path)
+                            else:
+                                await m.reply_text(f"Failed to download Image: {response.status_code} {response.reason}")
+                        except FloodWait as e:
+                            await m.reply_text(str(e))
+                            await asyncio.sleep(2)
+                            return
+                        except Exception as e:
+                            await m.reply_text(f"An error occurred: {str(e)}")
+                            continue
+                    
+                    else:
+                        # Video/Audio download (including YouTube Music / YouTube Video)
+                        if "acecwply" in item_url:
+                            cmd = f'yt-dlp -o "{item_name}.%(ext)s" -f "bestvideo[height<={raw_text2}]+bestaudio" --hls-prefer-ffmpeg --no-keep-video --remux-video mkv --no-warning "{item_url}"'
+                        
+                        elif "visionias" in item_url:
+                            try:
+                                async with ClientSession() as session:
+                                    async with session.get(item_url, headers={'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.9', 'Accept-Language': 'en-US,en;q=0.9', 'Cache-Control': 'no-cache', 'Connection': 'keep-alive', 'Pragma': 'no-cache', 'Referer': 'http://www.visionias.in/', 'Sec-Fetch-Dest': 'iframe', 'Sec-Fetch-Mode': 'navigate', 'Sec-Fetch-Site': 'cross-site', 'Upgrade-Insecure-Requests': '1', 'User-Agent': 'Mozilla/5.0 (Linux; Android 12; RMX2121) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/107.0.0.0 Mobile Safari/537.36', 'sec-ch-ua': '"Chromium";v="107", "Not=A?Brand";v="24"', 'sec-ch-ua-mobile': '?1', 'sec-ch-ua-platform': '"Android"'}) as resp:
+                                        text = await resp.text()
+                                        item_url = re.search(r"(https://.*?playlist.m3u8.*?)\"", text).group(1)
+                                cmd = f'yt-dlp --remux-video mp4 -o "{item_name}.mp4" "{item_url}"'
+                            except Exception as e:
+                                print(f"VisionIAS processing failed: {e}")
+                                cmd = f'yt-dlp --remux-video mp4 -o "{item_name}.mp4" "{item_url}"'
+                        
+                        elif 'classplusapp' in item_url:
+                            try:
+                                headers = {
+                                    'Host': 'api.classplusapp.com',
+                                    'x-access-token': 'eyJjb3Vyc2VJZCI6IjQ1NjY4NyIsInR1dG9ySWQiOm51bGwsIm9yZ0lkIjo0ODA2MTksImNhdGVnb3J5SWQiOm51bGx9',
+                                    'user-agent': 'Mobile-Android',
+                                    'app-version': '1.4.37.1',
+                                    'api-version': '18',
+                                    'device-id': '5d0d17ac8b3c9f51',
+                                    'device-details':'2848b866799971ca_2848b8667a33216c_SDK-30',
+                                    'accept-encoding': 'gzip, deflate'
+                                }
+                                params = {'url': item_url}
+                                response = requests.get('https://api.classplusapp.com/cams/uploader/video/jw-signed-url', headers=headers, params=params)                
+                                item_url = response.json()['url']
+                            except Exception as e:
+                                print(f"Classplus parsing failed: {e}")
+                            cmd = f'yt-dlp --remux-video mp4 -o "{item_name}.mp4" "{item_url}"'
+                        
+                        elif "tencdn.classplusapp" in item_url or "media-cdn-alisg.classplusapp.com" in item_url or "media-cdn.classplusapp.com" in item_url:
+                            try:
+                                headers = {'Host': 'api.classplusapp.com', 'x-access-token': 'eyJjb3Vyc2VJZCI6IjQ1NjY4NyIsInR1dG9ySWQiOm51bGwsIm9yZ0lkIjo0ODA2MTksImNhdGVnb3J5SWQiOm51bGx9', 'user-agent': 'Mobile-Android', 'app-version': '1.4.37.1', 'api-version': '18', 'device-id': '5d0d17ac8b3c9f51', 'device-details': '2848b866799971ca_2848b8667a33216c_SDK-30', 'accept-encoding': 'gzip'}
+                                params = {'url': item_url}
+                                response = requests.get('https://api.classplusapp.com/cams/uploader/video/jw-signed-url', headers=headers, params=params)
+                                item_url = response.json()['url']
+                            except Exception as e:
+                                print(f"Classplus parsing failed: {e}")
+                            cmd = f'yt-dlp --remux-video mp4 -o "{item_name}.mp4" "{item_url}"'
+                        
+                        elif "streamtape.to" in item_url or "m4uplay.com" in item_url or "gofile.io" in item_url or "bilibili.com" in item_url or "twitch.tv" in item_url or "dailymotion.com" in item_url or "facebook.com" in item_url or "tiktok.com" in item_url or "bitchute.com" in item_url or "x.com" in item_url or "twitter.com" in item_url or "vimeo.com" in item_url or "periscope.tv" in item_url or "peertube" in item_url or "metacafe.com" in item_url or "archive.org" in item_url or "rumble.com" in item_url or "vk.com" in item_url or "zippyshare.com" in item_url or "coub.com" in item_url or "giphy.com" in item_url:
+                            cmd = f'yt-dlp {insta_cookies_arg if "instagram" in item_url else ""} --remux-video mp4 -o "{item_name}.mp4" "{item_url}"'
+                            
+                        elif "instagram.com" in item_url:
+                            cmd = f'yt-dlp {insta_cookies_arg} --remux-video mp4 -o "{item_name}.mp4" "{item_url}"'
+                            
+                        elif '/master.mpd' in item_url:
+                            id_ = item_url.split("/")[-2]
+                            item_url = "https://d26g5bnklkwsh4.cloudfront.net/" + id_ + "/master.m3u8"
+                            cmd = f'yt-dlp {cookies_arg} --remux-video mp4 "{item_url}" -o "{item_name}.mp4"'
+                            
+                        else:
+                            # Standard Video and YouTube Video
+                            if "youtu" in item_url:
+                                ytf = f"b[height<={raw_text2}][ext=mp4]/bv[height<={raw_text2}][ext=mp4]+ba[ext=m4a]/b[ext=mp4]/best"
+                            else:
+                                ytf = f"b[height<={raw_text2}]/bv[height<={raw_text2}]+ba/b/bv+ba"
+                            
+                            yt_args = '--extractor-args "youtube:player_client=android,web" --no-warnings --no-playlist'
+                            
+                            if "youtube.com" in item_url or "youtu.be" in item_url:
+                                cmd = f'yt-dlp {cookies_arg} {yt_args} -f "{ytf}" --remux-video mp4 "{item_url}" -o "{item_name}.mp4"'
+                            else:
+                                cmd = f'yt-dlp -f "{ytf}" --remux-video mp4 "{item_url}" -o "{item_name}.mp4"'
+                        
+                        # Run download
+                        prog = await m.reply_text(f"**Downloading Video...**\n\n📄 **Title:** `{item_name}`\n⌨ **Quality:** {raw_text2}\n\n⚡ **Bot Made By 𝄟✮͢🦋⃟≛⃝m✮⃝oni🩷**")
+                        res_file = await helper.download_video(item_url, cmd, item_name)
+                        filename = res_file
+                        await prog.delete(True)
+                        
+                        # Upload
+                        await helper.send_vid(bot, m, cc, filename, thumb, item_name, prog)
+                        count += 1
+                        await asyncio.sleep(1)
 
             except Exception as e:
                 await m.reply_text(
@@ -2139,11 +2571,7 @@ async def moni_handler(client: Client, m: Message):
                 continue
 
     except Exception as e:
-        await m.reply_text(e)
+        await m.reply_text(str(e))
     await m.reply_text("🔰Done Boss🔰")
 
-
-
 bot.run()
-if __name__ == "__main__":
-    asyncio.run(main())
