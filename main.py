@@ -1261,7 +1261,6 @@ from db import (
     write_subscription_data,
     read_channels_data,
     write_channels_data,
-    USE_SUPABASE,
 )
 
 # Admin-only decorator
@@ -1326,8 +1325,7 @@ async def add_user(client, message: Message):
         subscription_data = read_subscription_data()
         subscription_data.append([user_id, expiration_date])
         write_subscription_data(subscription_data)
-        storage_info = "☁️ **Supabase Cloud DB**" if USE_SUPABASE else "⚠️ **Local File Fallback (Warning: Data will be lost on restart!)**"
-        await message.reply_text(f"🎉 **User {user_id} added!**\n📅 **Expiration Date**: {expiration_date}\n\n📍 **Storage**: {storage_info}")
+        await message.reply_text(f"🎉 **User {user_id} added!**\n📅 **Expiration Date**: {expiration_date}")
     except ValueError:
         await message.reply_text("❌ **Invalid command format.**\nUse: `/adduser <user_id> <expiration_date>`")
 
@@ -1340,8 +1338,7 @@ async def remove_user(client, message: Message):
         subscription_data = read_subscription_data()
         subscription_data = [user for user in subscription_data if user[0] != user_id]
         write_subscription_data(subscription_data)
-        storage_info = "☁️ **Supabase Cloud DB**" if USE_SUPABASE else "⚠️ **Local File Fallback**"
-        await message.reply_text(f"🚫 **User {user_id} removed!**\n\n📍 **Storage**: {storage_info}")
+        await message.reply_text(f"🚫 **User {user_id} removed!**")
     except ValueError:
         await message.reply_text("❌ **Invalid command format.**\nUse: `/removeuser <user_id>`")
 
@@ -2131,7 +2128,13 @@ async def moni_handler(client: Client, m: Message):
                         else:
                             # Standard Video and YouTube Video/Music
                             ytf = f"bestvideo[height<={numeric_res}]+bestaudio/best[height<={numeric_res}]/best"
-                            yt_args = '--extractor-args "youtube:player_client=ios,android,web" --referer "https://www.youtube.com/" --user-agent "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36" --sleep-interval 5 --max-sleep-interval 10 --no-warnings --no-playlist'
+                            
+                            # Dynamic injection of PO_TOKEN from Koyeb Environment variables if available
+                            po_token = os.environ.get("PO_TOKEN", "").strip()
+                            if po_token:
+                                yt_args = f'--extractor-args "youtube:player_client=ios,android,web;po_token=web+{po_token}" --referer "https://www.youtube.com/" --user-agent "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36" --sleep-interval 5 --max-sleep-interval 10 --no-warnings --no-playlist'
+                            else:
+                                yt_args = '--extractor-args "youtube:player_client=ios,android,web" --referer "https://www.youtube.com/" --user-agent "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36" --sleep-interval 5 --max-sleep-interval 10 --no-warnings --no-playlist'
                             
                             if "youtube.com" in item_url or "youtu.be" in item_url:
                                 cmd = f'yt-dlp {cookies_arg} {yt_args} -f "{ytf}" --remux-video mp4 "{item_url}" -o "{item_name}.mp4"'
@@ -2234,7 +2237,7 @@ async def start_command(bot: Client, message: Message):
     
     # Caption for the image
     caption = (
-        "**𝐇𝐞𝐥λ𝐨 𝐃𝐞𝐚𝐫 👋!**\n\n"
+        "**𝐇𝐞λλο 𝐃𝐞𝐚𝐫 👋!**\n\n"
         "➠ **𝐈 𝐚𝐦 λ 𝐓𝐞𝐱𝐭 𝐃𝐨𝐰𝐧λ𝐨𝐚𝐝𝐞𝐫 𝐁𝐨𝐭 𝐌𝐚𝐝𝐞 𝐖𝐢𝐭𝐡 ♥️**\n"
         "➠ **Can Extract Videos & PDFs From Your Text File and Upload to Telegram!**\n"
         "➠ **For Guide Use Command /guide 📖**\n\n"
