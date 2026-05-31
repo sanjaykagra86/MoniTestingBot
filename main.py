@@ -2937,8 +2937,14 @@ async def moni_handler(client: Client, m: Message):
                         count += 1
 
             except Exception as e:
+                import traceback
+                print("❌ ERROR INSIDE DOWNLOAD LOOP:")
+                traceback.print_exc()
                 await m.reply_text(
-                    f"⌘ 𝐃𝐨𝐰𝐧𝐥𝐨𝐚𝐝𝐢𝐧𝐠 𝐈𝐧𝐭𝐞𝐫𝐮𝐩𝐭𝐞𝐝\n\n⌘ 𝐍𝐚𝐦𝐞 » {name}\n⌘ 𝐋𝐢𝐧𝐤 » `{url}`"
+                    f"⌘ 𝐃𝐨𝐰𝐧𝐥𝐨𝐚𝐝𝐢𝐧𝐠 𝐈𝐧𝐭𝐞𝐫𝐮𝐩𝐭𝐞𝐝\n\n"
+                    f"⌘ 𝐍𝐚𝐦𝐞 » {name}\n"
+                    f"⌘ 𝐋𝐢𝐧𝐤 » `{url}`\n\n"
+                    f"❌ **Error Details**: `{str(e)}`"
                 )
                 continue
 
