@@ -1261,6 +1261,7 @@ from db import (
     write_subscription_data,
     read_channels_data,
     write_channels_data,
+    USE_SUPABASE,
 )
 
 # Admin-only decorator
@@ -1325,7 +1326,8 @@ async def add_user(client, message: Message):
         subscription_data = read_subscription_data()
         subscription_data.append([user_id, expiration_date])
         write_subscription_data(subscription_data)
-        await message.reply_text(f"🎉 **User {user_id} added!**\n📅 **Expiration Date**: {expiration_date}")
+        storage_info = "☁️ **Supabase Cloud DB**" if USE_SUPABASE else "⚠️ **Local File Fallback (Warning: Data will be lost on restart!)**"
+        await message.reply_text(f"🎉 **User {user_id} added!**\n📅 **Expiration Date**: {expiration_date}\n\n📍 **Storage**: {storage_info}")
     except ValueError:
         await message.reply_text("❌ **Invalid command format.**\nUse: `/adduser <user_id> <expiration_date>`")
 
@@ -1338,7 +1340,8 @@ async def remove_user(client, message: Message):
         subscription_data = read_subscription_data()
         subscription_data = [user for user in subscription_data if user[0] != user_id]
         write_subscription_data(subscription_data)
-        await message.reply_text(f"🚫 **User {user_id} removed!**")
+        storage_info = "☁️ **Supabase Cloud DB**" if USE_SUPABASE else "⚠️ **Local File Fallback**"
+        await message.reply_text(f"🚫 **User {user_id} removed!**\n\n📍 **Storage**: {storage_info}")
     except ValueError:
         await message.reply_text("❌ **Invalid command format.**\nUse: `/removeuser <user_id>`")
 
