@@ -1734,8 +1734,17 @@ async def moni_handler(client: Client, m: Message):
     else:
         count = int(raw_text)
 
+    # Reset STOP FLAG for this chat at start of batch
+    STOP_FLAGS.pop(m.chat.id, None)
+
     try:
         for i in range(count - 1, len(links)):
+            # Check if stop flag is set
+            if STOP_FLAGS.get(m.chat.id):
+                await m.reply_text("🛑 **Process stopped by user.**")
+                STOP_FLAGS.pop(m.chat.id, None)
+                break
+                
             try:
                 # Replace parts of the URL as needed
                 V = links[i][1].replace("file/d/","uc?export=download&id=")\
@@ -1886,6 +1895,10 @@ async def moni_handler(client: Client, m: Message):
                 
                 # Process each item
                 for item in all_download_items:
+                    # Double-check stop flag before processing item
+                    if STOP_FLAGS.get(m.chat.id):
+                        break
+                        
                     item_url = item.get("url")
                     item_title = item.get("title", name1)
                     item_type = item.get("type", "video")
@@ -2070,20 +2083,76 @@ async def moni_handler(client: Client, m: Message):
                             else:
                                 cmd = f'yt-dlp -f "{ytf}" --remux-video mp4 "{item_url}" -o "{item_name}.mp4"'
                         
-                        # Run download
+                        # Run download (with dynamic 3-step robust auto-retry chain)
                         prog = await m.reply_text(f"**Downloading Video...**\n\n📄 **Title:** `{item_name}`\n⌨ **Quality:** {raw_text2}\n\n⚡ **Bot Made By 𝄟...m...oni🩷**")
+                        
                         res_file = await helper.download_video(item_url, cmd, item_name)
+                        
+                        # STEP 2 RETRY: Try WITHOUT cookies if it fails! (Highly bypasses expired cookies 403 blocks)
+                        if not res_file or not os.path.exists(res_file):
+                            print("⚠️ First download attempt failed. Trying WITHOUT cookies...")
+                            cmd_no_cookies = cmd
+                            if cookies_file:
+                                cmd_no_cookies = cmd_no_cookies.replace(f'--cookies "{cookies_file}"', '')
+                            if insta_cookies_file:
+                                cmd_no_cookies = cmd_no_cookies.replace(f'--cookies "{insta_cookies_file}"', '')
+                                
+                            cookie_renamed = False
+                            if os.path.exists("youtube_cookies.txt"):
+                                try:
+                                    os.rename("youtube_cookies.txt", "youtube_cookies_backup.txt")
+                                    cookie_renamed = True
+                                except: pass
+                                
+                            res_file = await helper.download_video(item_url, cmd_no_cookies, item_name)
+                            
+                            if cookie_renamed:
+                                try:
+                                    os.rename("youtube_cookies_backup.txt", "youtube_cookies.txt")
+                                except: pass
+                                
+                        # STEP 3 RETRY: Try with format 'best' AND WITHOUT cookies! (Guarantees fallback on format mismatch)
+                        if not res_file or not os.path.exists(res_file):
+                            print("⚠️ Second attempt failed. Trying format 'best' WITHOUT cookies...")
+                            cmd_best = cmd
+                            if cookies_file:
+                                cmd_best = cmd_best.replace(f'--cookies "{cookies_file}"', '')
+                            if insta_cookies_file:
+                                cmd_best = cmd_best.replace(f'--cookies "{insta_cookies_file}"', '')
+                                
+                            # Replace format spec with 'best'
+                            cmd_best = re.sub(r'-f "[^"]+"', '-f "best"', cmd_best)
+                            cmd_best = re.sub(r"-f '[^']+'", "-f 'best'", cmd_best)
+                            
+                            cookie_renamed = False
+                            if os.path.exists("youtube_cookies.txt"):
+                                try:
+                                    os.rename("youtube_cookies.txt", "youtube_cookies_backup.txt")
+                                    cookie_renamed = True
+                                except: pass
+                                
+                            res_file = await helper.download_video(item_url, cmd_best, item_name)
+                            
+                            if cookie_renamed:
+                                try:
+                                    os.rename("youtube_cookies_backup.txt", "youtube_cookies.txt")
+                                except: pass
+                        
                         filename = res_file
                         await prog.delete(True)
                         
-                        # Upload
-                        await helper.send_vid(bot, m, cc, filename, thumb, item_name, prog)
+                        # Upload if download succeeded
+                        if filename and os.path.exists(filename):
+                            await helper.send_vid(bot, m, cc, filename, thumb, item_name, prog)
+                        else:
+                            await m.reply_text(f"❌ **Failed to download video:** {item_name}\n\nPossible reasons:\n- Bad link or restricted video\n- Server IP blocked by YouTube")
+                            
                         count += 1
                         await asyncio.sleep(1)
 
             except Exception as e:
                 await m.reply_text(
-                    f"⌘ 𝐃𝐨𝐰𝐧𝐥𝐨𝐚𝐝𝐢𝐧𝐠 𝐈𝐧𝐭𝐞𝐫𝐮𝐩𝐭𝐞𝐝\n\n⌘ 𝐍𝐚𝐦𝐞 » {name}\n⌘ 𝐋𝐢𝐧𝐤 » `{url}`"
+                    f"⌘ 𝐃𝐨𝐰𝐧λ𝐨𝐚𝐝𝐢𝐧𝐠 𝐈𝐧𝐭𝐞𝐫𝐮𝐩𝐭𝐞𝐝\n\n⌘ 𝐍𝐚𝐦𝐞 » {name}\n⌘ 𝐋𝐢𝐧𝐤 » `{url}`"
                 )
                 continue
 
