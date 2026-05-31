@@ -23,7 +23,7 @@ from yt_dlp import YoutubeDL
 import yt_dlp as youtube_dl
 import core as helper
 from utils import progress_bar
-from vars import API_ID, API_HASH, BOT_TOKEN, WEBHOOK, PORT
+from vars import API_ID, API_HASH, BOT_TOKEN
 from aiohttp import ClientSession
 from pyromod import listen
 from subprocess import getstatusoutput
@@ -53,6 +53,9 @@ bot = Client(
     bot_token=BOT_TOKEN
 )
 
+API_ID    = os.environ.get("API_ID", "25773625")
+API_HASH  = os.environ.get("API_HASH", "137dc2742789fc81191a9bf7a25ff922")
+BOT_TOKEN = os.environ.get("BOT_TOKEN", "7622803010:AAGTSmy5ItzGMn7p9Py5Fm5osYp93q-mbTk") 
 
 # Define aiohttp routes
 routes = web.RouteTableDef()
@@ -134,55 +137,6 @@ image_urls = [
     # Add more image URLs as needed
 ]
 
-
-
-
-
-def safe_txt_filename(name, default="converted"):
-    """Return a safe .txt filename while preserving readable names."""
-    base = os.path.splitext(os.path.basename(name or default))[0]
-    base = re.sub(r"[^\w\s-]", "_", base).strip("_ ") or default
-    return f"{base}.txt"
-
-
-def extract_json_txt_entries(data, default_title="Untitled"):
-    """Extract (title, url) rows from common JSON response shapes."""
-    url_keys = ("file_url", "url", "originalUrl", "original_url", "video_url", "download_url", "link", "src")
-    title_keys = ("title", "name", "file_name", "filename", "subname")
-    container_keys = ("links", "videos", "files", "items", "results", "lessons", "data")
-    rows = []
-
-    def walk(node, inherited_title):
-        if isinstance(node, list):
-            for item in node:
-                walk(item, inherited_title)
-            return
-
-        if not isinstance(node, dict):
-            return
-
-        title = next((str(node[key]).strip() for key in title_keys if node.get(key)), inherited_title)
-        subname = str(node.get("subname", "")).strip()
-        if subname and subname not in title:
-            title = f"{title} ({subname})"
-
-        url = next((str(node[key]).strip() for key in url_keys if node.get(key)), "")
-        if url:
-            rows.append((title or inherited_title, url))
-
-        for key in container_keys:
-            child = node.get(key)
-            if isinstance(child, (dict, list)):
-                walk(child, title or inherited_title)
-
-    walk(data, default_title)
-    return rows
-
-
-def txt_pair_from_url(title, url):
-    """Convert a title/url pair into the existing /moni [title, host] shape."""
-    clean_url = str(url).strip().replace("https://", "", 1).replace("http://", "", 1)
-    return [str(title).strip() or "Untitled", clean_url]
 
 
 #==========/html===========
@@ -390,6 +344,13 @@ os.makedirs(DOWNLOAD_DIR, exist_ok=True)
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 # Read premium user data
+def read_subscription_data():
+    file_path = "premium_users.txt"
+    if os.path.exists(file_path):
+        with open(file_path, "r", encoding="utf-8") as f:
+            return [line.strip().split(",") for line in f.readlines()]
+    return []
+
 # Modify text file content
 def modify_text(file_path, replacements, insertions, additions):
     with open(file_path, "r", encoding="utf-8") as f:
@@ -595,6 +556,9 @@ async def add_channel(client, message: Message):
 
 
 # 📌 Subscription Check
+def read_subscription_data():
+    return [("123456789", "Premium")]  # Replace with actual user data
+
 # 🔍 Scraping using Playwright (Fastest)
 async def scrape_with_playwright(url):
     try:
@@ -686,6 +650,14 @@ download_dir = 'downloads/json'
 if not os.path.exists(download_dir):
     os.makedirs(download_dir)
 
+def read_subscription_data():
+    """ Read subscription data from a file. """
+    try:
+        with open("subscriptions.json", "r") as file:
+            return json.load(file)
+    except (FileNotFoundError, json.JSONDecodeError):
+        return []
+
 @bot.on_message(filters.command('j2t'))
 async def json_to_txt(client, message: Message):
     """ Converts JSON file to TXT in Title (Subname): Video Link format """
@@ -718,7 +690,7 @@ async def json_to_txt(client, message: Message):
 
     # ✅ Secure filename
     json_filename = response.document.file_name
-    safe_json_filename = safe_txt_filename(json_filename, default="json_input").replace(".txt", ".json")
+    safe_json_filename = re.sub(r'[^\w\s-]', '_', json_filename)  
     file_path = os.path.join(download_dir, safe_json_filename)
 
     try:
@@ -747,28 +719,30 @@ async def json_to_txt(client, message: Message):
             user_response = await bot.listen(message.chat.id, timeout=30)
         except asyncio.TimeoutError:
             await status_message.edit("⏳ **Timeout! Using default name.**")
-            user_response = None
+            user_response = "d"
 
         # ✅ Determine output file name
-        user_input = (getattr(user_response, "text", None) or "d").strip()
+        user_input = user_response.text.strip()
 
         if user_input.lower() == "d":
-            output_filename = safe_txt_filename(safe_json_filename, default="converted_json")
+            output_filename = os.path.splitext(safe_json_filename)[0] + ".txt"
         else:
-            output_filename = safe_txt_filename(user_input, default="converted_json")
+            output_filename = re.sub(r'[^\w\s-]', '_', user_input) + ".txt"
 
         output_file_path = os.path.join(download_dir, output_filename)
 
-        rows = extract_json_txt_entries(json_data, default_title=os.path.splitext(safe_json_filename)[0])
-        if not rows:
-            await status_message.edit("❌ **No downloadable links found in this JSON file.**")
-            os.remove(downloaded_path)
-            return
-
-        # ✅ Write JSON to TXT (Title: Video Link format)
+        # ✅ Write JSON to TXT (Title (Subname): Video Link format)
         with open(output_file_path, 'w', encoding="utf-8") as txt_file:
-            for title, file_url in rows:
-                txt_file.write(f"{title}: {file_url}\n")
+            for entry in json_data:
+                title = entry.get("title", "Unknown Title")
+                subname = entry.get("subname", "").strip()
+                file_url = entry.get("file_url", "No URL")
+
+                # Format: Title (Subname): Video Link
+                if subname:
+                    txt_file.write(f"{title} ({subname}): {file_url}\n")
+                else:
+                    txt_file.write(f"{title}: {file_url}\n")
 
         await status_message.edit("📤 **TXT file ready. Sending...**")
 
@@ -995,6 +969,16 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(
 
 # --- Utility Functions ---
 
+def read_subscription_data():
+    """
+    Reads subscription data from a JSON file to verify premium users.
+    """
+    try:
+        with open("subscription_data.json", "r") as file:
+            return json.load(file)  # Expected format: [["user_id", "expiry_date"], ...]
+    except FileNotFoundError:
+        return []
+
 def sanitize_filename(name):
     """
     Sanitizes a string to create a valid filename.
@@ -1165,9 +1149,539 @@ def sanitize_filename(filename):
     return sanitized_name
 
 # Function to read subscription data
+def read_subscription_data(file_name='subscription_data.txt'):
+    """Read subscription data from the file and return it as a list of tuples."""
+    subscription_data = []
+    try:
+        with open(file_name, 'r') as f:
+            for line in f:
+                user_id, expiration_date = line.strip().split()
+                subscription_data.append((user_id, expiration_date))
+    except FileNotFoundError:
+        # If the file doesn't exist, return an empty list
+        return []
+    return subscription_data
+
+# Function to find the differences between two text files
+def find_differences(file1, file2):
+    """Compare two .txt files and return the lines that are in the first file but not the second."""
+    if not os.path.exists(file1):
+        raise FileNotFoundError(f"{file1} not found.")
+    if not os.path.exists(file2):
+        raise FileNotFoundError(f"{file2} not found.")
+    
+    with open(file1, 'r') as f1:
+        file1_lines = f1.readlines()
+    
+    with open(file2, 'r') as f2:
+        file2_lines = f2.readlines()
+    
+    # Finding the difference (lines in file1 not in file2)
+    diff = [line for line in file1_lines if line not in file2_lines]
+    
+    return diff
+
+# Function to create a new file with the differing links and titles
+def create_diff_file(diff, output_filename="Moni_diff.txt"):
+    """Create a new file with the differing links."""
+    with open(output_filename, 'w') as f:
+        for line in diff:
+            f.write(line)
+
+
+# Create a directory for file downloads
+DOWNLOAD_DIR = 'downloads/'
+if not os.path.exists(DOWNLOAD_DIR):
+    os.makedirs(DOWNLOAD_DIR)  # Create the downloads directory if it doesn't exist
+
+
+
+#==================/Tcut==============
+
+
+# Handler for the /tcut command
+@bot.on_message(filters.command("tcut"))
+async def tcut_handler(client: Client, m: Message):
+    """
+    Command: /tcut
+    Allows the user to upload two .txt files, compares them, and generates a new file with the differences.
+    """
+    user_id = str(m.from_user.id)
+    
+    # Send initial message asking for subscription
+    subscription_msg = await m.reply_text("Checking subscription... Please wait.")
+    
+    # Check subscription status
+    subscription_data = read_subscription_data()
+    
+    # Check if user is a premium user
+    if not any(user[0] == user_id for user in subscription_data):
+        await subscription_msg.edit_text(
+            "🚫 **You are not a premium user.**\n\n"            
+        )
+        return
+
+    # Ask for the first .txt file
+    await subscription_msg.edit_text("📂 Please send the first .txt file.")
+    
+    # Wait for the first .txt file
+    first_file_message = await bot.listen(m.chat.id, filters.document)
+
+    if not first_file_message.document.file_name.endswith('.txt'):
+        await subscription_msg.edit_text("❌ Please send a valid .txt file.")
+        return
+    
+    # Sanitize the file name to avoid special characters
+    first_file_path = os.path.join(DOWNLOAD_DIR, sanitize_filename(f"first_file_{m.from_user.id}.txt"))
+    
+    # Send a message about downloading the file
+    await subscription_msg.edit_text(f"Downloading first file: {first_file_path}")
+    
+    # Download the file
+    await first_file_message.download(first_file_path)
+    
+    # Check if the file exists after downloading
+    if not os.path.exists(first_file_path):
+        await subscription_msg.edit_text(f"❌ The first file {first_file_path} was not downloaded correctly.")
+        return
+
+    # Confirmation of successful download
+    await subscription_msg.edit_text(f"First file downloaded successfully: {first_file_path}")
+    
+    # Delete the first file message after download
+    await first_file_message.delete()
+
+    # Ask for the second .txt file
+    await subscription_msg.edit_text("📂 Please send the second .txt file.")
+    
+    # Wait for the second .txt file
+    second_file_message = await bot.listen(m.chat.id, filters.document)
+
+    if not second_file_message.document.file_name.endswith('.txt'):
+        await subscription_msg.edit_text("❌ Please send a valid .txt file.")
+        return
+    
+    # Sanitize the file name to avoid special characters
+    second_file_path = os.path.join(DOWNLOAD_DIR, sanitize_filename(f"second_file_{m.from_user.id}.txt"))
+    
+    # Send a message about downloading the file
+    await subscription_msg.edit_text(f"Downloading second file: {second_file_path}")
+    
+    # Download the file
+    await second_file_message.download(second_file_path)
+    
+    # Check if the second file exists after downloading
+    if not os.path.exists(second_file_path):
+        await subscription_msg.edit_text(f"❌ The second file {second_file_path} was not downloaded correctly.")
+        return
+
+    # Confirmation of successful download
+    await subscription_msg.edit_text(f"Second file downloaded successfully: {second_file_path}")
+    
+    # Delete the second file message after download
+    await second_file_message.delete()
+
+    # Find differences between the two files
+    try:
+        diff = find_differences(first_file_path, second_file_path)
+    except FileNotFoundError as e:
+        await subscription_msg.edit_text(str(e))
+        return
+
+    # If no differences found
+    if not diff:
+        await subscription_msg.edit_text("✅ No differences found between the two files.")
+        os.remove(first_file_path)
+        os.remove(second_file_path)
+        return
+
+    # Create the new file with differences
+    output_filename = os.path.join(DOWNLOAD_DIR, "Moni_diff.txt")
+    create_diff_file(diff, output_filename)
+
+    # Send the generated file to the user
+    await subscription_msg.edit_text("✅ Differences found! Sending the generated file...")
+
+    await client.send_document(m.chat.id, output_filename)
+
+    # Clean up the files
+    os.remove(first_file_path)
+    os.remove(second_file_path)
+    os.remove(output_filename)
+
+    # Final confirmation message
+    await subscription_msg.edit_text("✅ The file with the differing links has been sent.")
+
+
+#==========Notes===========
+
+import shutil
+import ffmpeg
+import speech_recognition as sr
+import cv2
+from fpdf import FPDF
+from pyrogram import Client, filters
+
+
+# 🔹 Subscription Data Reading
+def read_subscription_data():
+    try:
+        with open("subscription_data.txt", "r") as file:
+            return [line.strip().split() for line in file.readlines()]
+    except FileNotFoundError:
+        return []
+
+# 🔹 Check Subscription Status
+def check_subscription(user_id):
+    subscription_data = read_subscription_data()
+    return any(user[0] == user_id for user in subscription_data)
+
+# 🔹 Extract Audio from Video Using ffmpeg
+def extract_audio(video_path):
+    try:
+        audio_path = "audio.wav"
+        ffmpeg.input(video_path).output(audio_path).run(overwrite_output=True)
+        return audio_path
+    except Exception as e:
+        print(f"Error extracting audio: {e}")
+        return None
+
+# 🔹 Convert Audio to Text (Smart Notes)
+def audio_to_text(audio_path):
+    try:
+        recognizer = sr.Recognizer()
+        with sr.AudioFile(audio_path) as source:
+            audio_data = recognizer.record(source)
+        return recognizer.recognize_google(audio_data, language="hi-IN")  # Supports Hindi & English
+    except Exception as e:
+        print(f"Error converting audio to text: {e}")
+        return None
+
+# 🔹 Extract Frames from Video Using OpenCV
+def extract_frames(video_path):
+    try:
+        frames_folder = "frames"
+        os.makedirs(frames_folder, exist_ok=True)
+
+        cap = cv2.VideoCapture(video_path)
+        total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+        frame_interval = max(1, total_frames // 10)  # Take only key frames
+
+        frame_count = 0
+        extracted = 0
+        while True:
+            success, frame = cap.read()
+            if not success:
+                break
+            if frame_count % frame_interval == 0:
+                cv2.imwrite(os.path.join(frames_folder, f"frame_{extracted}.jpg"), frame)
+                extracted += 1
+            frame_count += 1
+        cap.release()
+        return frames_folder
+    except Exception as e:
+        print(f"Error extracting frames: {e}")
+        return None
+
+# 🔹 Create a Beautiful PDF from Text
+def save_text_as_pdf(text, pdf_path):
+    try:
+        pdf = FPDF()
+        pdf.add_page()
+        pdf.set_font("Arial", style='', size=12)
+        pdf.multi_cell(0, 10, text, border=0, align="L")
+        pdf.output(pdf_path)
+        return True
+    except Exception as e:
+        print(f"Error saving PDF: {e}")
+        return False
+
+# 🔹 Create a PDF from Frames
+def frames_to_pdf(frames_folder, pdf_path):
+    try:
+        pdf = FPDF()
+        for img in sorted(os.listdir(frames_folder)):
+            pdf.add_page()
+            pdf.image(os.path.join(frames_folder, img), x=10, y=10, w=180)
+        pdf.output(pdf_path)
+        return True
+    except Exception as e:
+        print(f"Error creating frames PDF: {e}")
+        return False
+
+# 🔹 Create a Combined PDF (Text + Frames)
+def create_combined_pdf(text, frames_folder, pdf_path):
+    try:
+        pdf = FPDF()
+        pdf.add_page()
+        pdf.set_font("Arial", style='', size=12)
+        pdf.multi_cell(0, 10, f"📖 Audio Notes:\n\n{text}\n\n", border=0, align="L")
+
+        for img in sorted(os.listdir(frames_folder)):
+            pdf.add_page()
+            pdf.image(os.path.join(frames_folder, img), x=10, y=10, w=180)
+
+        pdf.output(pdf_path)
+        return True
+    except Exception as e:
+        print(f"Error creating combined PDF: {e}")
+        return False
+
+
+#===============/Notes==============
+
+
+# 🔹 Bot Command: Video to Smart Audio Notes
+@bot.on_message(filters.command("audio_notes"))
+async def process_audio_notes(client, message):
+    user_id = str(message.from_user.id)
+
+    if not check_subscription(user_id):
+        await message.reply_text(
+            "🚫 Access Denied!\n\n"
+            "🔑 Oops! It seems you're not a premium user. To unlock this feature, please contact the admin.\n\n"
+            "✨ Upgrade Now for premium benefits!"
+        )
+        return
+
+    msg = await message.reply("📥 Upload your video for Smart Audio Notes conversion. I'm ready to process it...🎬")
+
+    try:
+        # Wait for the user to send a video
+        video_message = await bot.listen(message.chat.id, filters.video)
+        video_path = await video_message.download()
+
+        await msg.edit("✅ Video Uploaded Successfully!\nProcessing your Audio Notes...🎧 Please wait...")
+
+        # Process video
+        audio_path = extract_audio(video_path)
+        if not audio_path:
+            await msg.edit("❌ Failed to extract audio. Please try again.")
+            return
+
+        text = audio_to_text(audio_path)
+        if not text:
+            await msg.edit("❌ Failed to convert audio to text. Please try again.")
+            return
+
+        # Ask the user to provide a name for the PDF
+        await msg.edit("🔧 Choose a name for your PDF or type default for the default name:")
+        response = await bot.listen(message.chat.id)
+
+        pdf_name = response.text.strip()
+        if pdf_name.lower() == "default":
+            pdf_name = "audio_notes"  # Default name if the user doesn't specify one
+
+        pdf_path = f"{pdf_name}.pdf"
+        if not save_text_as_pdf(text, pdf_path):
+            await msg.edit("❌ Failed to create PDF. Please try again.")
+            return
+
+        await msg.edit("✨ Almost Done!\nI'm preparing your Audio Notes PDF... 📄")
+        await message.reply_document(pdf_path, caption="📄 Here are your Smart Audio Notes!\n\n🔍 A detailed breakdown of the audio is now available.")
+
+        await msg.edit("✅ PDF Sent Successfully!\nYour Smart Audio Notes are ready for download.")
+
+    except Exception as e:
+        await msg.edit(f"❌ An error occurred: {e}")
+    finally:
+        # Clean up
+        if os.path.exists(video_path):
+            os.remove(video_path)
+        if os.path.exists(audio_path):
+            os.remove(audio_path)
+        if os.path.exists(pdf_path):
+            os.remove(pdf_path)
+
+
+
+
+#================Notes2================
+
+
+# 🔹 Bot Command: Video to Smart Frames Notes
+@bot.on_message(filters.command("frames_notes"))
+async def process_frames_notes(client, message):
+    user_id = str(message.from_user.id)
+
+    if not check_subscription(user_id):
+        await message.reply_text(
+            "🚫 Oops! Access Restricted.\n\n"
+            "🔑 You're not a premium user yet! To get exclusive access to Frames Notes, contact the admin.\n\n"
+            "✨ Become a Premium Member Now for instant access!"
+        )
+        return
+
+    msg = await message.reply("📥 Please upload your video to extract key frames for Smart Frames Notes...")
+
+    try:
+        # Wait for the user to send a video
+        video_message = await bot.listen(message.chat.id, filters.video)
+        video_path = await video_message.download()
+
+        await msg.edit("✅ Video Uploaded Successfully!\nExtracting key frames... 📸 Please wait...")
+
+        # Process video
+        frames_folder = extract_frames(video_path)
+        if not frames_folder:
+            await msg.edit("❌ Failed to extract frames. Please try again.")
+            return
+
+        # Ask the user to provide a name for the PDF
+        await msg.edit("🔧 Choose a name for your PDF or type default for the default name:")
+        response = await bot.listen(message.chat.id)
+
+        pdf_name = response.text.strip()
+        if pdf_name.lower() == "default":
+            pdf_name = "frames_notes"  # Default name if the user doesn't specify one
+
+        pdf_path = f"{pdf_name}.pdf"
+        if not frames_to_pdf(frames_folder, pdf_path):
+            await msg.edit("❌ Failed to create PDF. Please try again.")
+            return
+
+        await msg.edit("✨ Almost Done!\nPreparing your Frames Notes PDF... 📄")
+        await message.reply_document(pdf_path, caption="📄 Here are your Smart Frames Notes!\n\n📸 Key moments from your video are now captured in a PDF!")
+
+        await msg.edit("✅ PDF Sent Successfully!\nYour Smart Frames Notes are now ready for download.")
+
+    except Exception as e:
+        await msg.edit(f"❌ An error occurred: {e}")
+    finally:
+        # Clean up
+        if os.path.exists(video_path):
+            os.remove(video_path)
+        if os.path.exists(frames_folder):
+            shutil.rmtree(frames_folder)
+        if os.path.exists(pdf_path):
+            os.remove(pdf_path)
+
+
+
+
+#==============Notes3===============
+
+
+
+# 🔹 Bot Command: Video to Smart Combined Notes
+@bot.on_message(filters.command("combined_notes"))
+async def process_combined_notes(client, message):
+    user_id = str(message.from_user.id)
+
+    if not check_subscription(user_id):
+        await message.reply_text(
+            "🚫 Access Denied!\n\n"
+            "🔑 Sorry! You need a premium subscription to unlock this feature. Please contact the admin.\n\n"
+            "✨ Get Premium for combined video notes in both audio and frame format!"
+        )
+        return
+
+    msg = await message.reply("📥 Upload your video for Smart Combined Notes (Audio + Frames). I’m working on making your notes awesome... 🎥🎧")
+
+    try:
+        # Wait for the user to send a video
+        video_message = await bot.listen(message.chat.id, filters.video)
+        video_path = await video_message.download()
+
+        await msg.edit("✅ Video Uploaded Successfully!\nExtracting audio and frames... Please wait...")
+
+        # Process video (audio extraction)
+        audio_path = extract_audio(video_path)
+        if not audio_path:
+            await msg.edit("❌ Failed to extract audio. Please try again.")
+            return
+
+        text = audio_to_text(audio_path)
+        if not text:
+            await msg.edit("❌ Failed to convert audio to text. Please try again.")
+            return
+
+        # Process video (frame extraction)
+        frames_folder = extract_frames(video_path)
+        if not frames_folder:
+            await msg.edit("❌ Failed to extract frames. Please try again.")
+            return
+
+        # Ask the user to provide a name for the PDF
+        await msg.edit("🔧 Choose a name for your PDF or type default for the default name:")
+        response = await bot.listen(message.chat.id)
+
+        pdf_name = response.text.strip()
+        if pdf_name.lower() == "default":
+            pdf_name = "combined_notes"  # Default name if the user doesn't specify one
+
+        pdf_path = f"{pdf_name}.pdf"
+
+        # Create combined PDF (audio + frames)
+        if not create_combined_pdf(text, frames_folder, pdf_path):
+            await msg.edit("❌ Failed to create combined PDF. Please try again.")
+            return
+
+        await msg.edit("✨ Almost Done!\nI'm preparing your Combined Notes PDF... 📄")
+        await message.reply_document(pdf_path, caption="📄 Here are your Smart Combined Notes!\n\n📸 Audio & Frame-based notes are now combined in a single PDF!")
+
+        await msg.edit("✅ PDF Sent Successfully!\nYour Smart Combined Notes are ready for download.")
+
+    except Exception as e:
+        await msg.edit(f"❌ An error occurred: {e}")
+    finally:
+        # Clean up
+        if os.path.exists(video_path):
+            os.remove(video_path)
+        if os.path.exists(audio_path):
+            os.remove(audio_path)
+        if os.path.exists(pdf_path):
+            os.remove(pdf_path)
+        if os.path.exists(frames_folder):
+            shutil.rmtree(frames_folder)
+
+
+
+#===========Start============
+
+
+# Start command handler
+@bot.on_message(filters.command(["start"]))
+async def start_command(bot: Client, message: Message):
+    # Send a loading message
+    loading_message = await bot.send_message(
+        chat_id=message.chat.id,
+        text="Loading... ⏳🔄"
+    )
+  
+    # Choose a random image URL
+    random_image_url = random.choice(image_urls)
+    
+    # Caption for the image
+    caption = (
+        "**𝐇𝐞𝐥𝐥𝐨 𝐃𝐞𝐚𝐫 👋!**\n\n"
+        "➠ **𝐈 𝐚𝐦 𝐚 𝐓𝐞𝐱𝐭 𝐃𝐨𝐰𝐧𝐥𝐨𝐚𝐝𝐞𝐫 𝐁𝐨𝐭 𝐌𝐚𝐝𝐞 𝐖𝐢𝐭𝐡 ♥️**\n"
+        "➠ **Can Extract Videos & PDFs From Your Text File and Upload to Telegram!**\n"
+        "➠ **For Guide Use Command /guide 📖**\n\n"
+        "➠ **Use /moni Command to Download From TXT File** 📄\n\n"
+        "➠ **𝐌𝐚𝐝𝐞 𝐁𝐲:** **[SanjayKagra86](https://t.me/SanjayKagra86)🩷**"
+    )
+
+    # Send the image with caption and buttons
+    await bot.send_photo(
+        chat_id=message.chat.id,
+        photo=random_image_url,
+        caption=caption,
+        reply_markup=keyboard
+    )
+
+    # Delete the loading message
+    await loading_message.delete()
+
+
+
+#===============/Cookies================
+
+
 
 # Retrieve the cookies file path from the environment variable or set the default path
 COOKIES_FILE_PATH = os.getenv("COOKIES_FILE_PATH", "youtube_cookies.txt")
+ADMIN_ID = 5548106944  # Admin ID for restricting the command
 
 @bot.on_message(filters.command("cookies") & filters.private)
 async def cookies_handler(client: Client, m: Message):
@@ -1277,16 +1791,47 @@ CHANNELS_FILE = "channels_data.json"
 # Admin ID
 ADMIN_ID = 5548106944
 
-# ---------- Storage (Supabase-backed, with file fallback) ----------
-# All storage now lives in db.py. See SUPABASE_SCHEMA.sql for table defs.
-# Set env vars SUPABASE_URL and SUPABASE_KEY to enable Supabase; otherwise
-# the bot falls back to the original subscription_data.txt / channels_data.json files.
-from db import (
-    read_subscription_data,
-    write_subscription_data,
-    read_channels_data,
-    write_channels_data,
-)
+# Function to read subscription data
+def read_subscription_data():
+    if not os.path.exists(SUBSCRIPTION_FILE):
+        return []
+    try:
+        with open(SUBSCRIPTION_FILE, "r") as file:
+            return [line.strip().split(",") for line in file.readlines()]
+    except Exception as error:
+        print(f"Error reading subscription data: {error}")
+        return []
+
+# Function to read channels data
+def read_channels_data():
+    if not os.path.exists(CHANNELS_FILE):
+        return []
+    try:
+        with open(CHANNELS_FILE, "r") as file:
+            return json.load(file)
+    except json.JSONDecodeError:
+        print("Error: Channels data contains invalid JSON format.")
+        return []
+    except Exception as error:
+        print(f"Error reading channels data: {error}")
+        return []
+
+# Function to write subscription data
+def write_subscription_data(data):
+    try:
+        with open(SUBSCRIPTION_FILE, "w") as file:
+            for user in data:
+                file.write(",".join(user) + "\n")
+    except Exception as error:
+        print(f"Error writing subscription data: {error}")
+
+# Function to write channels data
+def write_channels_data(data):
+    try:
+        with open(CHANNELS_FILE, "w") as file:
+            json.dump(data, file, indent=4)
+    except Exception as error:
+        print(f"Error writing channels data: {error}")
 
 # Admin-only decorator
 def admin_only(func):
@@ -1510,15 +2055,12 @@ async def remove_all_channels(client, message: Message):
     await message.reply_text("✅ **All channels have been removed successfully.**")
 
 # 6. /stop - Stop the bot process
-# Global stop flags per chat — checked inside long-running /moni loop
-STOP_FLAGS = {}
-
 @bot.on_message(filters.command("stop"))
 async def stop_handler(client, message: Message):
     if message.chat.type == "private":
         user_id = str(message.from_user.id)
         subscription_data = read_subscription_data()
-        if user_id != str(ADMIN_ID) and not any(user[0] == user_id for user in subscription_data):
+        if not any(user[0] == user_id for user in subscription_data):
             await message.reply_text("😔 **You are not a premium user.**\nPlease subscribe to get access! 🔒")
             return
     else:
@@ -1527,18 +2069,7 @@ async def stop_handler(client, message: Message):
             await message.reply_text("🚫 **You are not a premium user.**\nSubscribe to unlock all features! ✨")
             return
 
-    STOP_FLAGS[message.chat.id] = True
-    await message.reply_text(
-        "♦️ **Stop signal sent.** Current task will halt after the running item finishes.\n"
-        "Send /moni again to start a new batch."
-    )
-
-@bot.on_message(filters.command("restart") & filters.private)
-async def restart_handler(client, message: Message):
-    if message.from_user.id != ADMIN_ID:
-        await message.reply_text("❌ Admin only.")
-        return
-    await message.reply_text("♻️ Restarting process...")
+    await message.reply_text("♦️ **Bot Stopped.** Restarting now...", True)
     os.execl(sys.executable, sys.executable, *sys.argv)
 
 # 7. /moni - Moni handler for premium users
@@ -1677,72 +2208,18 @@ async def moni_handler(client: Client, m: Message):
     # Send the final result
     await editable.edit(f"Your selected credit: {CR}")
    
-    await editable.edit(
-        "🌄 Send the **Thumb URL** OR upload a **photo** as thumbnail.\n"
-        "Send `no` if you don't want a thumbnail."
-    )
-    input6 = await bot.listen(editable.chat.id)
+    await editable.edit("🌄 Now send the Thumb url if don't want thumbnail send no ")
+    input6 = message = await bot.listen(editable.chat.id)
+    raw_text6 = input6.text
+    await input6.delete(True)
+    await editable.delete()
 
-    thumb = "no"
-    try:
-        if input6.photo:
-            # User sent a photo — download and convert to jpg
-            tpath = await input6.download(file_name="thumb_input")
-            try:
-                from PIL import Image
-                im = Image.open(tpath).convert("RGB")
-                im.save("thumb.jpg", "JPEG")
-                thumb = "thumb.jpg"
-            except Exception as _e:
-                # fallback: just rename
-                import shutil
-                shutil.copy(tpath, "thumb.jpg")
-                thumb = "thumb.jpg"
-            try: os.remove(tpath)
-            except: pass
-        elif input6.document and (input6.document.mime_type or "").startswith("image/"):
-            tpath = await input6.download(file_name="thumb_doc")
-            try:
-                from PIL import Image
-                im = Image.open(tpath).convert("RGB")
-                im.save("thumb.jpg", "JPEG")
-                thumb = "thumb.jpg"
-            except Exception:
-                import shutil
-                shutil.copy(tpath, "thumb.jpg")
-                thumb = "thumb.jpg"
-            try: os.remove(tpath)
-            except: pass
-        else:
-            raw_text6 = (input6.text or "").strip()
-            if raw_text6.lower() == "no" or not raw_text6:
-                thumb = "no"
-            elif raw_text6.startswith("http://") or raw_text6.startswith("https://"):
-                # Download + normalize via Pillow so Telegram accepts it
-                import requests as _rq
-                try:
-                    r = _rq.get(raw_text6, timeout=30)
-                    with open("thumb_raw", "wb") as _f:
-                        _f.write(r.content)
-                    from PIL import Image
-                    im = Image.open("thumb_raw").convert("RGB")
-                    im.save("thumb.jpg", "JPEG")
-                    thumb = "thumb.jpg"
-                    try: os.remove("thumb_raw")
-                    except: pass
-                except Exception as _e:
-                    print(f"Thumb URL download failed: {_e}")
-                    thumb = "no"
-            else:
-                thumb = "no"
-    except Exception as _e:
-        print(f"Thumb handling error: {_e}")
-        thumb = "no"
-
-    try: await input6.delete(True)
-    except: pass
-    try: await editable.delete()
-    except: pass
+    thumb = input6.text
+    if thumb.startswith("http://") or thumb.startswith("https://"):
+        getstatusoutput(f"wget '{thumb}' -O 'thumb.jpg'")
+        thumb = "thumb.jpg"
+    else:
+        thumb == "no"
 
     if len(links) == 1:
         count = 1
@@ -1755,75 +2232,8 @@ async def moni_handler(client: Client, m: Message):
         count = int(raw_text)
 
     try:
-        # Pre-fetch: detect TXT lines whose URL returns JSON and expand them.
-        # Supports common shapes like {"data": {"links": [...]}} and plain lists.
-        async def _expand_json_links(_links):
-            expanded = []
-            timeout = aiohttp.ClientTimeout(total=30)
-            headers = {"User-Agent": "Mozilla/5.0", "Accept": "application/json,text/plain,*/*"}
-
-            async with aiohttp.ClientSession(timeout=timeout) as session:
-                for pair in _links:
-                    if len(pair) < 2:
-                        expanded.append(pair)
-                        continue
-
-                    title, host = pair[0], pair[1]
-                    full_url = host if host.startswith(("http://", "https://")) else f"https://{host}"
-
-                    try:
-                        async with session.get(full_url, headers=headers) as resp:
-                            content_type = resp.headers.get("Content-Type", "").lower()
-                            content_length = int(resp.headers.get("Content-Length") or 0)
-                            looks_like_json = "json" in content_type or full_url.lower().split("?", 1)[0].endswith(".json")
-                            may_be_small_text = ("text" in content_type or not content_type) and content_length <= 2_000_000
-
-                            if not looks_like_json and not may_be_small_text:
-                                expanded.append(pair)
-                                continue
-
-                            body = await resp.content.read(2_000_001)
-                            if len(body) > 2_000_000:
-                                expanded.append(pair)
-                                continue
-
-                        text = body.decode("utf-8-sig", errors="ignore").strip()
-                        if not text or text[0] not in "[{":
-                            expanded.append(pair)
-                            continue
-
-                        data = json.loads(text)
-                    except Exception as error:
-                        print(f"JSON link expansion skipped for {full_url}: {error}")
-                        expanded.append(pair)
-                        continue
-
-                    rows = extract_json_txt_entries(data, default_title=title)
-                    if not rows:
-                        expanded.append(pair)
-                        continue
-
-                    expanded.extend(txt_pair_from_url(row_title, row_url) for row_title, row_url in rows)
-
-            return expanded
-
-        try:
-            original_link_count = len(links)
-            links = await _expand_json_links(links)
-            if len(links) != original_link_count:
-                print(f"After JSON expansion: {len(links)} total links")
-                await m.reply_text(f"🔗 JSON response expanded: **{original_link_count} → {len(links)}** links")
-        except Exception as _e:
-            print(f"JSON expansion error: {_e}")
-
-        STOP_FLAGS.pop(m.chat.id, None)  # reset stop flag at start of batch
-
+        # Assuming links is a list of lists and you want to process the second element of each sublist
         for i in range(count - 1, len(links)):
-            # /stop respect
-            if STOP_FLAGS.get(m.chat.id):
-                await m.reply_text("🛑 **Stopped by /stop command.**")
-                STOP_FLAGS.pop(m.chat.id, None)
-                break
 
             # Replace parts of the URL as needed
             V = links[i][1].replace("file/d/","uc?export=download&id=")\
@@ -1833,10 +2243,6 @@ async def moni_handler(client: Client, m: Message):
                .replace("youtube.com/embed/", "youtube.com/watch?v=")
             
             url = "https://" + V
-
-            # Sanitizing the name before any downloader command uses it
-            name1 = links[i][0].replace("\t", "").replace(":", "").replace("/", "").replace("+", "").replace("#", "").replace("|", "").replace("@", "").replace("*", "").replace(".", "").replace("https", "").replace("http", "").strip()
-            name = f'{str(count).zfill(3)}) {name1[:60]}'
             
             if "acecwply" in url:
                 cmd = f'yt-dlp -o "{name}.%(ext)s" -f "bestvideo[height<={raw_text2}]+bestaudio" --hls-prefer-ffmpeg --no-keep-video --remux-video mkv --no-warning "{url}"'
@@ -1869,6 +2275,10 @@ async def moni_handler(client: Client, m: Message):
              params = {'url': url}
              response = requests.get('https://api.classplusapp.com/cams/uploader/video/jw-signed-url', headers=headers, params=params)
              url = response.json()['url']
+
+            # Sanitizing the name
+            name1 = links[i][0].replace("\t", "").replace(":", "").replace("/", "").replace("+", "").replace("#", "").replace("|", "").replace("@", "").replace("*", "").replace(".", "").replace("https", "").replace("http", "").strip()
+            name = f'{str(count).zfill(3)}) {name1[:60]}'
 
             if "streamtape.to" in url:
                 cmd = f'yt-dlp -o "{name}.mp4" "{url}"'
@@ -1978,6 +2388,10 @@ async def moni_handler(client: Client, m: Message):
                 id = url.split("/")[-2]
                 url = "https://d26g5bnklkwsh4.cloudfront.net/" + id + "/master.m3u8"
 
+            # Sanitizing the name
+            name1 = links[i][0].replace("\t", "").replace(":", "").replace("/", "").replace("+", "").replace("#", "").replace("|", "").replace("@", "").replace("*", "").replace(".", "").replace("https", "").replace("http", "").strip()
+            name = f'{str(count).zfill(3)}) {name1[:60]}'
+
             # For master.mpd, handle m3u8 URL download
             if "/master.mpd" in url:
                 if "https://sec1.pw.live/" in url:
@@ -1992,11 +2406,9 @@ async def moni_handler(client: Client, m: Message):
                 url = url.split("bcov_auth")[0]+bcov
 
             if "instagram.com" in url:
-                _ic = f' --cookies "{INSTAGRAM_COOKIES_PATH}"' if os.path.exists(INSTAGRAM_COOKIES_PATH) else ""
-                cmd = (
-                    f'yt-dlp{_ic} --no-warnings --no-mtime '
-                    f'--merge-output-format mp4 -o "{name}.mp4" "{url}"'
-                )
+                if "/reel/" in url or "/p/" in url or "/tv/" in url:
+                    cmd = f'yt-dlp --cookies "{INSTAGRAM_COOKIES_PATH}" -o "{name}.mp4" "{url}"'
+                    subprocess.run(cmd, shell=True)
                
             if "youtu" in url:
                 ytf = f"b[height<={raw_text2}][ext=mp4]/bv[height<={raw_text2}][ext=mp4]+ba[ext=m4a]/b[ext=mp4]"
@@ -2011,30 +2423,10 @@ async def moni_handler(client: Client, m: Message):
                 cmd = f'yt-dlp -f "{ytf}" "{url}" -o "{name}.mp4"'
            
             elif "youtube.com" in url or "youtu.be" in url:
-                _yt_cookies = f' --cookies "{COOKIES_FILE_PATH}"' if os.path.exists(COOKIES_FILE_PATH) else ""
-                cmd = (
-                    f'yt-dlp{_yt_cookies} -f "{ytf}" '
-                    f'--no-warnings --no-playlist --no-mtime '
-                    f'--merge-output-format mp4 '
-                    f'--extractor-args "youtube:player_client=android,web" '
-                    f'"{url}" -o "{name}.mp4"'
-                )
+                cmd = f'yt-dlp --cookies "{COOKIES_FILE_PATH}" -f "{ytf}" "{url}" -o "{name}.mp4"'
 
             else:
-                # Generic yt-dlp — works for ALL ytdlp-supported sites
-                # (Instagram, Threads, Reddit, Snapchat, Kick, LinkedIn, Twitch clips,
-                # Streamable, Bitchute, Rumble, Odysee, Bilibili, Niconico, etc.)
-                _cookie_flag = ""
-                if os.path.exists(COOKIES_FILE_PATH):
-                    _cookie_flag = f' --cookies "{COOKIES_FILE_PATH}"'
-                if "instagram.com" in url and os.path.exists(INSTAGRAM_COOKIES_PATH):
-                    _cookie_flag = f' --cookies "{INSTAGRAM_COOKIES_PATH}"'
-                cmd = (
-                    f'yt-dlp{_cookie_flag} -f "{ytf}" '
-                    f'--no-warnings --no-playlist --no-mtime '
-                    f'--merge-output-format mp4 '
-                    f'"{url}" -o "{name}.mp4"'
-                )
+                cmd = f'yt-dlp -f "{ytf}" "{url}" -o "{name}.mp4"'
         
                 
             try:                
@@ -2100,6 +2492,7 @@ async def moni_handler(client: Client, m: Message):
 
                         if response.status_code == 200:
                             # Sanitize file name
+                            import re
                             safe_name = name.replace(' ', '_')  # Replace spaces with underscores
                             # safe_name = re.sub(r'[^\w\s-]', '', name)  # Remove unsafe characters
                             # safe_name = safe_name.strip().replace(' ', '_')  # Replace spaces with underscores

@@ -23,13 +23,13 @@ aiofiles
 ffmpeg
 umongo==3.1.0
 speedtest-cli
-Flask>=3.1.0,<4
+Flask==1.1.2
 gunicorn
 fastapi
 uvicorn
-Jinja2>=3.1.6,<4
-werkzeug>=3.1.0,<4
-itsdangerous>=2.2.0,<3
+Jinja2==3.0.3
+werkzeug==2.0.2
+itsdangerous==2.0.1
 ffprobe
 youtube-dl
 mediainfo
@@ -50,5 +50,3 @@ webdriver-manager
 pyjwt
 yt-dlp[impersonate]
 aria2
-supabase>=2.0.0
-Pillow

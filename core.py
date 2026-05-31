@@ -1,7 +1,5 @@
 import os
 import base64
-import re
-import tempfile
 import time
 import datetime
 import aiohttp
@@ -166,7 +164,7 @@ async def extract_video_url(url):
         str: The direct video URL (if found), or None.
     """
     try:
-        async with aiohttp.ClientSession() as session:
+        async with ClientSession() as session:
             async with session.get(url, headers={'User-Agent': 'Mozilla/5.0'}) as resp:
                 if resp.status == 200:
                     page_content = await resp.text()
@@ -223,20 +221,8 @@ async def download_and_send_video(url, name, chat_id, bot, log_channel_id, accep
         except:
             pass
 
-async def download_video(url, cmd, name):
-    # Only add --cookies if file exists AND cmd does not already have one.
-    # Only add aria2c if available; otherwise yt-dlp uses its native downloader.
-    extra = " -R 25 --fragment-retries 25"
-    if "--cookies" not in cmd and os.path.exists("youtube_cookies.txt"):
-        extra += ' --cookies youtube_cookies.txt'
-    if "--external-downloader" not in cmd:
-        try:
-            import shutil as _sh
-            if _sh.which("aria2c"):
-                extra += ' --external-downloader aria2c --downloader-args "aria2c: -x 16 -j 32"'
-        except Exception:
-            pass
-    download_cmd = f'{cmd}{extra}'
+async def download_video(url,cmd, name):
+    download_cmd = f'{cmd} --extractor-args "generic:impersonate=chrome" -R 25 --fragment-retries 25 --external-downloader aria2c --downloader-args "aria2c: -x 16 -j 32" --cookies youtube_cookies.txt'
     global failed_counter
     print(download_cmd)
     logging.info(download_cmd)
@@ -323,13 +309,10 @@ async def send_vid(bot: Client, m: Message, cc, filename, thumb, name, prog, key
     reply = await m.reply_text(f"**⥣ Uploading...** » `{name}`")
     
     try:
-        # Determine effective thumbnail path
-        if thumb and thumb != "no" and os.path.exists(thumb):
-            thumbnail = thumb
-        elif os.path.exists(f"{filename}.jpg"):
+        if thumb == "no":
             thumbnail = f"{filename}.jpg"
         else:
-            thumbnail = None  # Telegram will auto-generate
+            thumbnail = thumb
     except Exception as e:
         await m.reply_text(str(e))
         return
@@ -338,10 +321,7 @@ async def send_vid(bot: Client, m: Message, cc, filename, thumb, name, prog, key
     start_time = time.time()
 
     try:
-        if thumbnail:
-            await m.reply_video(filename, caption=cc, supports_streaming=True, height=720, width=1280, thumb=thumbnail, duration=dur, progress=progress_bar, progress_args=(reply, start_time))
-        else:
-            await m.reply_video(filename, caption=cc, supports_streaming=True, height=720, width=1280, duration=dur, progress=progress_bar, progress_args=(reply, start_time))
+        await m.reply_video(filename, caption=cc, supports_streaming=True, height=720, width=1280, thumb=thumbnail, duration=dur, progress=progress_bar, progress_args=(reply, start_time))
     except Exception:
         await m.reply_document(filename, caption=cc, progress=progress_bar, progress_args=(reply, start_time))
 
