@@ -33,6 +33,7 @@ from core import *
 from urllib.parse import urlparse, parse_qs
 from bs4 import BeautifulSoup
 
+from download import DOWNLOAD_SESSIONS, setup_download_manager
 from playwright.async_api import async_playwright
 from selenium import webdriver
 from selenium.webdriver.chrome.service import Service
