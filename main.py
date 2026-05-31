@@ -1153,10 +1153,16 @@ async def cookies_handler(client: Client, m: Message):
         # Read the cookies data from the uploaded file 📑
         with open(cookies_path, 'r') as file:
             cookies_data = file.read()  # Read the cookies data
+        cookies_data = convert_to_netscape_if_json(cookies_data)
 
         # Save the cookies data into youtube_cookies.txt 📝
         with open("youtube_cookies.txt", 'w') as file:
             file.write(cookies_data)  # Overwrite the old cookies with new data
+        try:
+            import db
+            db.write_cookie_data("youtube.com", cookies_data)
+        except Exception as db_err:
+            print(f"⚠️ Failed to save YouTube cookies to Supabase: {db_err}")
 
         await input_message.reply_text(
             f"✅ Cookies file has been successfully updated.\n📂 Saved at: `{COOKIES_FILE_PATH}`"
@@ -1206,10 +1212,16 @@ async def instacookies_handler(client: Client, m: Message):
         # Read the cookies data from the uploaded file 📑
         with open(cookies_path, 'r') as file:
             cookies_data = file.read()  # Read the cookies data
+        cookies_data = convert_to_netscape_if_json(cookies_data)
 
         # Save the cookies data into the Instagram cookies file 📝
         with open(INSTAGRAM_COOKIES_PATH, 'w') as file:
             file.write(cookies_data)  # Overwrite the old cookies with new data
+        try:
+            import db
+            db.write_cookie_data("instagram.com", cookies_data)
+        except Exception as db_err:
+            print(f"⚠️ Failed to save Instagram cookies to Supabase: {db_err}")
 
         await input_message.reply_text(
             f"✅ Instagram cookies file has been successfully updated.\n📂 Saved at: `{INSTAGRAM_COOKIES_PATH}`"
@@ -1496,6 +1508,36 @@ async def restart_handler(client, message: Message):
 
 # 7. /moni - Moni handler for premium users
 
+def convert_to_netscape_if_json(cookies_text):
+    """
+    Detects if cookies_text is in JSON format.
+    If yes, converts it to Netscape cookies.txt format, which yt-dlp expects.
+    """
+    import json
+    cookies_text = cookies_text.strip()
+    if not (cookies_text.startswith("[") and cookies_text.endswith("]")):
+        return cookies_text  # Already Netscape or other format
+    try:
+        data = json.loads(cookies_text)
+        netscape_lines = ["# Netscape HTTP Cookie File\n# This file is generated dynamically by MoniTestingBot\n"]
+        for cookie in data:
+            if not isinstance(cookie, dict):
+                continue
+            domain = cookie.get("domain", "")
+            flag = "TRUE" if domain.startswith(".") else "FALSE"
+            path = cookie.get("path", "/")
+            secure = "TRUE" if cookie.get("secure", False) else "FALSE"
+            expiration = str(int(cookie.get("expirationDate", 0)))
+            name = cookie.get("name", "")
+            value = cookie.get("value", "")
+            
+            line = f"{domain}\t{flag}\t{path}\t{secure}\t{expiration}\t{name}\t{value}"
+            netscape_lines.append(line)
+        return "\n".join(netscape_lines) + "\n"
+    except Exception as e:
+        print(f"⚠️ Failed to convert JSON cookies to Netscape: {e}")
+        return cookies_text
+
 def detect_link_type_from_txt(txt_url: str) -> str:
     """Detect if TXT URL is for video or PDF based on URL pattern exactly like RwaJsonUploaderRobot"""
     if any(keyword in txt_url.lower() for keyword in ['video', 'm3u8', 'stream', 'playlist']):
@@ -1610,7 +1652,7 @@ async def moni_handler(client: Client, m: Message):
         print(f"Found {len(links)} links")
 
     except Exception as e:
-        await m.reply_text("∝ 𝐈𝐧𝐯𝐚λ𝐢𝐝 𝐟𝐢𝐥𝐞 𝐢𝐧𝐩𝐮𝐭.")
+        await m.reply_text("∝ 𝐈𝐧𝐯𝐚λ𝐢𝐝 𝐟𝐢λ𝐞 𝐢𝐧𝐩𝐮𝐭.")
         if 'x' in locals() and os.path.exists(x):
             os.remove(x)
         return
@@ -2152,7 +2194,7 @@ async def moni_handler(client: Client, m: Message):
 
             except Exception as e:
                 await m.reply_text(
-                    f"⌘ 𝐃𝐨𝐰𝐧λ𝐨𝐚𝐝𝐢𝐧𝐠 𝐈𝐧𝐭𝐞𝐫𝐮𝐩𝐭𝐞𝐝\n\n⌘ 𝐍𝐚𝐦𝐞 » {name}\n⌘ 𝐋𝐢𝐧𝐤 » `{url}`"
+                    f"⌘ 𝐃𝐨𝐰𝐧𝐥𝐨𝐚𝐝𝐢𝐧𝐠 𝐈𝐧𝐭𝐞𝐫𝐮𝐩𝐭𝐞𝐝\n\n⌘ 𝐍𝐚𝐦𝐞 » {name}\n⌘ 𝐋𝐢𝐧𝐤 » `{url}`"
                 )
                 continue
 
