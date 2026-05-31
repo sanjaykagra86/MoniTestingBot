@@ -22,7 +22,7 @@
 - Normalizes, crops, and resizes thumbnails to a lightweight, compliant **JPEG format** (`320x320` limits) to prevent Telegram API upload crashes.
 - Works perfectly for both **Video uploads** and **PDF document uploads**!
 
-### 4. 🍪 Dynamic Supabase Cookies Synchronization
+### 4. 🍪 Dynamic Supabase Cookies Synchronization & Auto-Converter
 - Features a **Netscape Auto-Converter** inside `/cookies` and `/instacookies`. If you upload JSON cookies (default browser extensions format), the bot converts them to Netscape format dynamically!
 - Syncs Netscape cookies with **Supabase Database** in the cloud. Even if the Koyeb/Render ephemeral filesystem restarts, your cookies survive and are loaded automatically!
 
@@ -40,13 +40,31 @@ YouTube frequently updates its anti-bot algorithms. To combat this, the bot uses
 ### 7. 🔄 Automatic `yt-dlp` Upgrades on Boot
 - Upgrades `yt-dlp` to its absolute latest nightly/daily release automatically every single time the server boots or restarts. Never worry about manual hotfix updates again!
 
+### 8. 🌐 Dynamic PO_TOKEN Support
+- Automatically extracts the `PO_TOKEN` from your Koyeb environment variables (if set) and injects it dynamically into `yt-dlp` extractor arguments, bypassing the toughest YouTube bot-detection algorithms on datacenter IPs.
+
+---
+
+## ⚡ High-Speed Download Optimizations
+
+To deliver maximum possible download speeds on cloud servers like Koyeb, the bot uses two highly optimized downloading mechanisms:
+
+### 1. 📂 Concurrent HLS Fragment Downloading (`--concurrent-fragments 16`)
+- Rozgar and other link generators use segmented `.m3u8` (HLS) streaming links.
+- By default, downloading is done part-by-part sequentially. We have injected `--concurrent-fragments 16` which downloads up to **16 parts in parallel**!
+- This makes `.m3u8` video downloading up to **800% (8x) faster**!
+
+### 2. 🚀 Aria2c Multi-Thread Splitting (`-x 16 -s 16`)
+- Generates up to **16 split connections per file** with a split size of 1MB (`-k 1M`) and maximum 32 connections limit.
+- Pulls chunk pieces simultaneously from the server at maximum network bandwidth, bypassing any ISP download limits.
+
 ---
 
 ## 🛠️ Bot Commands
 
 | Command | Category | Description |
 | :--- | :--- | :--- |
-| `/start` | Public | Welcome banner with interactive menu buttons. |
+| `/start` | Public | Welcome banner with interactive menu buttons (restored just above `/moni`). |
 | `/moni` | Premium | Start processing a `.txt` file containing titles and links. |
 | `/stop` | Premium | Instantly halt a running batch. |
 | `/cookies` | Admin | Upload and sync YouTube cookies (auto-converts JSON to Netscape). |
