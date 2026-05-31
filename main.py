@@ -1496,6 +1496,15 @@ async def restart_handler(client, message: Message):
 
 # 7. /moni - Moni handler for premium users
 
+def detect_link_type_from_txt(txt_url: str) -> str:
+    """Detect if TXT URL is for video or PDF based on URL pattern exactly like RwaJsonUploaderRobot"""
+    if any(keyword in txt_url.lower() for keyword in ['video', 'm3u8', 'stream', 'playlist']):
+        return "video"
+    elif any(keyword in txt_url.lower() for keyword in ['pdf', 'document', 'file']):
+        return "pdf"
+    else:
+        return "unknown"
+
 def normalize_thumbnail(input_path, output_path="thumb.jpg"):
     """
     Converts any image (PNG, JPEG, etc.) to JPEG format and resizes it for Telegram thumbnail safety.
@@ -1732,10 +1741,14 @@ async def moni_handler(client: Client, m: Message):
                 name1 = links[i][0].replace("\t", "").replace(":", "").replace("/", "").replace("+", "").replace("#", "").replace("|", "").replace("@", "").replace("*", "").replace(".", "").replace("https", "").replace("http", "").strip()
                 name = f'{str(count).zfill(3)}) {name1[:60]}'
                 
-                # --- Robust Expected Type Detection ---
-                # Decide if the .txt line expects a PDF or a Video
-                is_pdf_line = any(kw in name1.lower() for kw in ["pdf", "notes", "material", "book", "slide", "ppt", "pdf-1", "pdf-2"]) or ".pdf" in url.lower()
-                expected_type = "pdf" if is_pdf_line else "video"
+                # --- Exact link type detection matching RwaJsonUploaderRobot ---
+                link_type = detect_link_type_from_txt(url)
+                if link_type == "unknown":
+                    # Fallback to checking title of the line
+                    is_pdf_line = any(kw in name1.lower() for kw in ["pdf", "notes", "material", "book", "slide", "ppt", "pdf-1", "pdf-2"])
+                    expected_type = "pdf" if is_pdf_line else "video"
+                else:
+                    expected_type = "pdf" if link_type == "pdf" else "video"
                 
                 # --- Robust JSON Response Uploader logic integrated here ---
                 is_direct_url = False
