@@ -2257,13 +2257,19 @@ async def moni_handler(client: Client, m: Message):
     if m.chat.type == "private":
         user_id = str(m.from_user.id)
         subscription_data = read_subscription_data()
-        if not any(user[0] == user_id for user in subscription_data):
+        if user_id == str(ADMIN_ID) or any(user[0] == user_id for user in subscription_data):
+            await m.reply_text(
+                "✨ **Hello Premium Member!** 👋\n\n"
+                "📌 Please use the **/moni** command inside your **allowed Group or Channel** to upload files directly! 📂"
+            )
+            return
+        else:
             await m.reply_text("❌ **You are not a premium user.**\nPlease upgrade your subscription! 💎")
             return
     else:
         channels = read_channels_data()
         if str(m.chat.id) not in channels:
-            await m.reply_text("❗ **You are not a premium user.**\nSubscribe now for exclusive access! 🚀")
+            await m.reply_text("🚫 **This Group/Channel is not authorized.**\nPlease authorize this channel or contact the admin! 🚀")
             return
 
     editable = await m.reply_text('💾 **To Download a .txt File, Send Here ⏍**')      
