@@ -224,6 +224,7 @@ BOT_TOKEN = os.environ.get("BOT_TOKEN", "7622803010:AAGTSmy5ItzGMn7p9Py5Fm5osYp9
 
 # Define aiohttp routes
 routes = web.RouteTableDef()
+STOP_FLAGS = {}
 
 @routes.get("/", allow_head=True)
 async def root_route_handler(request):
