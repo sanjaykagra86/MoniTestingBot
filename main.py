@@ -1496,6 +1496,28 @@ async def restart_handler(client, message: Message):
 
 # 7. /moni - Moni handler for premium users
 
+def normalize_thumbnail(input_path, output_path="thumb.jpg"):
+    """
+    Converts any image (PNG, JPEG, etc.) to JPEG format and resizes it for Telegram thumbnail safety.
+    """
+    import os
+    if not input_path or not os.path.exists(input_path):
+        return "no"
+    try:
+        from PIL import Image
+        img = Image.open(input_path)
+        # Convert RGBA to RGB if necessary
+        if img.mode in ("RGBA", "P"):
+            img = img.convert("RGB")
+        # Resize if too large (Telegram limit is 320x320 for thumbnails)
+        img.thumbnail((320, 320))
+        img.save(output_path, "JPEG")
+        print(f"✅ Thumbnail normalized successfully to {output_path}")
+        return output_path
+    except Exception as e:
+        print(f"⚠️ Failed to normalize thumbnail with Pillow: {e}")
+        return input_path
+
 def get_cookies_file_path(domain):
     """
     Retrieves cookies for the given domain from Supabase.
@@ -1603,7 +1625,7 @@ async def moni_handler(client: Client, m: Message):
         b_name = raw_text0
         
     # Ask for Resolution
-    await editable.edit("∝ 𝐄𝐧𝐭𝐞𝐫 𝐄𝐞𝐬𝐨λ𝐮𝐭𝐢𝐨𝐧 🎬\n☞ 144,240,360,480,720,1080\nPlease Choose Quality")
+    await editable.edit("∝ 𝐄𝐧𝐭𝐞𝐫 𝐄𝐞𝐬𝐨𝐥𝐮𝐭𝐢𝐨𝐧 🎬\n☞ 144,240,360,480,720,1080\nPlease Choose Quality")
     input2: Message = await bot.listen(editable.chat.id)
     raw_text2 = input2.text
     await input2.delete(True)
@@ -1667,7 +1689,18 @@ async def moni_handler(client: Client, m: Message):
     thumb = "no"
     if input6.photo:
         await editable.edit("📥 Downloading photo thumbnail...")
-        thumb = await input6.download(file_name="thumb.jpg")
+        raw_thumb_path = await input6.download()
+        thumb = normalize_thumbnail(raw_thumb_path, "thumb.jpg")
+        if raw_thumb_path and os.path.exists(raw_thumb_path) and raw_thumb_path != "thumb.jpg":
+            try: os.remove(raw_thumb_path)
+            except: pass
+    elif input6.document and (input6.document.mime_type or "").startswith("image/"):
+        await editable.edit("📥 Downloading document thumbnail...")
+        raw_thumb_path = await input6.download()
+        thumb = normalize_thumbnail(raw_thumb_path, "thumb.jpg")
+        if raw_thumb_path and os.path.exists(raw_thumb_path) and raw_thumb_path != "thumb.jpg":
+            try: os.remove(raw_thumb_path)
+            except: pass
     elif input6.text:
         raw_thumb = input6.text.strip()
         if raw_thumb.startswith("http://") or raw_thumb.startswith("https://"):
@@ -1802,7 +1835,7 @@ async def moni_handler(client: Client, m: Message):
                                                 matched_videos.append(link)
                                                 break
                                     
-                                    # Select EXACTLY ONE item per line (either the matching video or matching PDF)
+                                    # Select matched video and matching PDF for this class (FIXED: both download)
                                     final_items = []
                                     if matched_videos:
                                         selected_video = None
@@ -1815,8 +1848,9 @@ async def moni_handler(client: Client, m: Message):
                                         if not selected_video:
                                             selected_video = matched_videos[0]
                                         final_items.append(selected_video)
-                                    elif matched_pdfs:
-                                        # If no matched video, but matching PDF exists, select the PDF
+                                        
+                                    if matched_pdfs:
+                                        # Match exactly 1 PDF that matches the title
                                         final_items.append(matched_pdfs[0])
                                         
                                     for item in final_items:
@@ -1840,7 +1874,7 @@ async def moni_handler(client: Client, m: Message):
                             "type": "pdf" if (".pdf" in url.lower()) else "video"
                         })
                 
-                # Process each item (now guaranteed to be at most 1 item per line!)
+                # Process each item
                 for item in all_download_items:
                     item_url = item.get("url")
                     item_title = item.get("title", name1)
