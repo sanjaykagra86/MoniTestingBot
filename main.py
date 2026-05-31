@@ -1656,6 +1656,13 @@ async def moni_handler(client: Client, m: Message):
     except Exception:
         res = "UN"
     
+    # Extract clean numeric resolution for safety inside format selections
+    try:
+        clean_res = re.findall(r'\d+', raw_text2)
+        numeric_res = clean_res[0] if clean_res else "720"
+    except:
+        numeric_res = "720"
+        
     # Ask for Hyperlink Mode
     await editable.edit("**Do you want to enable hyperlink mode? Send `yes` for hyperlink or `no` for plain text.**")
     input3: Message = await bot.listen(editable.chat.id)
@@ -1845,10 +1852,9 @@ async def moni_handler(client: Client, m: Message):
                                     final_items = []
                                     if expected_type == "video" and matched_items:
                                         selected_video = None
-                                        preferred_res = raw_text2.strip() # e.g. "720" or "480"
                                         for vid in matched_items:
                                             vid_quality = vid.get("quality", "")
-                                            if preferred_res in vid_quality:
+                                            if numeric_res in vid_quality:
                                                 selected_video = vid
                                                 break
                                         if not selected_video:
@@ -2001,7 +2007,7 @@ async def moni_handler(client: Client, m: Message):
                     else:
                         # Video/Audio download (including YouTube Music / YouTube Video)
                         if "acecwply" in item_url:
-                            cmd = f'yt-dlp -o "{item_name}.%(ext)s" -f "bestvideo[height<={raw_text2}]+bestaudio" --hls-prefer-ffmpeg --no-keep-video --remux-video mkv --no-warning "{item_url}"'
+                            cmd = f'yt-dlp -o "{item_name}.%(ext)s" -f "bestvideo[height<={numeric_res}]+bestaudio" --hls-prefer-ffmpeg --no-keep-video --remux-video mkv --no-warning "{item_url}"'
                         
                         elif "visionias" in item_url:
                             try:
@@ -2055,13 +2061,9 @@ async def moni_handler(client: Client, m: Message):
                             cmd = f'yt-dlp {cookies_arg} --remux-video mp4 "{item_url}" -o "{item_name}.mp4"'
                             
                         else:
-                            # Standard Video and YouTube Video
-                            if "youtu" in item_url:
-                                ytf = f"b[height<={raw_text2}][ext=mp4]/bv[height<={raw_text2}][ext=mp4]+ba[ext=m4a]/b[ext=mp4]/best"
-                            else:
-                                ytf = f"b[height<={raw_text2}]/bv[height<={raw_text2}]+ba/b/bv+ba"
-                            
-                            yt_args = '--extractor-args "youtube:player_client=android,web" --no-warnings --no-playlist'
+                            # Standard Video and YouTube Video/Music
+                            ytf = f"bestvideo[height<=?{numeric_res}][ext=mp4]+bestaudio[ext=m4a]/best[height<=?{numeric_res}][ext=mp4]/best"
+                            yt_args = '--extractor-args "youtube:player_client=ios,android,web" --referer "https://www.youtube.com/" --user-agent "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36" --no-warnings --no-playlist'
                             
                             if "youtube.com" in item_url or "youtu.be" in item_url:
                                 cmd = f'yt-dlp {cookies_arg} {yt_args} -f "{ytf}" --remux-video mp4 "{item_url}" -o "{item_name}.mp4"'
@@ -2069,7 +2071,7 @@ async def moni_handler(client: Client, m: Message):
                                 cmd = f'yt-dlp -f "{ytf}" --remux-video mp4 "{item_url}" -o "{item_name}.mp4"'
                         
                         # Run download
-                        prog = await m.reply_text(f"**Downloading Video...**\n\n📄 **Title:** `{item_name}`\n⌨ **Quality:** {raw_text2}\n\n⚡ **Bot Made By 𝄟✮͢🦋⃟≛⃝m✮⃝oni🩷**")
+                        prog = await m.reply_text(f"**Downloading Video...**\n\n📄 **Title:** `{item_name}`\n⌨ **Quality:** {raw_text2}\n\n⚡ **Bot Made By 𝄟...m...oni🩷**")
                         res_file = await helper.download_video(item_url, cmd, item_name)
                         filename = res_file
                         await prog.delete(True)
