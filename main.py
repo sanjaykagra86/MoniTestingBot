@@ -143,6 +143,33 @@ async def download_google_drive(url, name):
         print(f"⚠️ Google Drive direct download failed: {e}")
     return None, "unknown"
 
+
+async def download_pdf_file(url, file_path):
+    """
+    Downloads a PDF file safely using cloudscraper with space sanitization and robust headers.
+    """
+    import os
+    import cloudscraper
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        "Accept": "*/*"
+    }
+    try:
+        # Sanitization: Escape spaces in URL
+        url_escaped = url.replace(" ", "%20")
+        scraper = cloudscraper.create_scraper()
+        response = scraper.get(url_escaped, headers=headers, timeout=45)
+        if response.status_code == 200:
+            with open(file_path, 'wb') as file:
+                file.write(response.content)
+            return True
+        else:
+            print(f"⚠️ PDF download HTTP error: {response.status_code} {response.reason}")
+    except Exception as e:
+        print(f"⚠️ PDF download exception: {e}")
+    return False
+
+
 def normalize_thumbnail(input_path, output_path="thumb.jpg"):
     """
     Converts any image (PNG, JPEG, etc.) to JPEG format and resizes it for Telegram thumbnail safety.
@@ -2532,7 +2559,7 @@ async def moni_handler(client: Client, m: Message):
                         await m.reply_text(f"Error Google Drive download: {e}")
                 
                 # --- 2. DIRECT DOWNLOAD FOR STANDARD PDF ---
-                elif ".pdf" in url:
+                elif ".pdf" in url and not ("/extract-links" in url.lower() or "rwaxautolinksgenerator" in url.lower()):
                     try:
                         await asyncio.sleep(2)
                         url_escaped = url.replace(" ", "%20")
@@ -2559,7 +2586,7 @@ async def moni_handler(client: Client, m: Message):
                         await m.reply_text(f"Error downloading PDF: {e}")
 
                 # --- 3. DIRECT DOWNLOAD FOR HTML (.ws) ---
-                elif ".ws" in url:
+                elif ".ws" in url and not ("/extract-links" in url.lower() or "rwaxautolinksgenerator" in url.lower()):
                     try:
                         await asyncio.sleep(2)
                         url_escaped = url.replace(" ", "%20")
@@ -2591,7 +2618,7 @@ async def moni_handler(client: Client, m: Message):
                             os.remove(file_path)
 
                 # --- 4. DIRECT DOWNLOAD FOR PHOTOS (JPG, JPEG, PNG) ---
-                elif any(ext in url.lower() for ext in [".jpg", ".jpeg", ".png"]):
+                elif any(ext in url.lower() for ext in [".jpg", ".jpeg", ".png"]) and not ("/extract-links" in url.lower() or "rwaxautolinksgenerator" in url.lower()):
                     try:
                         await asyncio.sleep(2)
                         url_escaped = url.replace(" ", "%20")
@@ -2640,11 +2667,12 @@ async def moni_handler(client: Client, m: Message):
                         # Fetch JSON from URL Generator API dynamically
                         is_json_response = False
                         try:
-                            print(f"🔗 Attempting to fetch JSON from URL: {url}")
+                            print(f"🔗 Attempting to fetch JSON from URL with Cloudscraper: {url}")
                             headers = {
                                 "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
                             }
-                            resp = requests.get(url, headers=headers, timeout=15)
+                            scraper = cloudscraper.create_scraper()
+                            resp = scraper.get(url, headers=headers, timeout=15)
                             if resp.status_code == 200:
                                 try:
                                     json_data = resp.json()
