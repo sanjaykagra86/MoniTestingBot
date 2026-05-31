@@ -2634,7 +2634,7 @@ async def moni_handler(client: Client, m: Message):
                         all_download_items.append({
                             "title": name1,
                             "url": url,
-                            "type": "video"
+                            "type": expected_type
                         })
                     else:
                         # Fetch JSON from URL Generator API dynamically
@@ -2675,7 +2675,7 @@ async def moni_handler(client: Client, m: Message):
                                         clean_txt_title = re.sub(r'\b\d{3,4}p\b', '', clean_txt_title).strip()
                                         
                                         for link in extracted_links:
-                                            if link.get("type") == "video":
+                                            if link.get("type") == expected_type:
                                                 json_title = link.get('title', '').lower().strip()
                                                 json_title_clean = re.sub(r'^\d+[\s\)\.\-\_]+', '', json_title).strip()
                                                 json_title_clean = re.sub(r'\b\d{3,4}p\b', '', json_title_clean).strip()
@@ -2690,7 +2690,7 @@ async def moni_handler(client: Client, m: Message):
                                             txt_words = [w for w in clean_txt_title.split() if len(w) > 2 and w not in ignore_words]
                                             if txt_words:
                                                 for link in extracted_links:
-                                                    if link.get("type") == "video":
+                                                    if link.get("type") == expected_type:
                                                         json_title = link.get('title', '').lower().strip()
                                                         json_title_clean = re.sub(r'^\d+[\s\)\.\-\_]+', '', json_title).strip()
                                                         json_title_clean = re.sub(r'\b\d{3,4}p\b', '', json_title_clean).strip()
@@ -2705,7 +2705,7 @@ async def moni_handler(client: Client, m: Message):
                                         # Fallback: if still no match, pick the first video
                                         if not matched_items:
                                             for link in extracted_links:
-                                                if link.get("type") == "video":
+                                                if link.get("type") == expected_type:
                                                     matched_items.append(link)
                                                     break
                                         
@@ -2726,7 +2726,7 @@ async def moni_handler(client: Client, m: Message):
                                             all_download_items.append({
                                                 "title": item.get("title", name1),
                                                 "url": item.get("url"),
-                                                "type": "video"
+                                                "type": expected_type
                                             })
                                         print(f"✅ Extracted {len(all_download_items)} matched links from JSON API")
                                 except Exception as json_err:
@@ -2740,7 +2740,7 @@ async def moni_handler(client: Client, m: Message):
                             all_download_items.append({
                                 "title": name1,
                                 "url": url,
-                                "type": "video"
+                                "type": expected_type
                             })
                     
                     # Process each item
