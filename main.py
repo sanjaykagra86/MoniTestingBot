@@ -170,6 +170,62 @@ async def download_pdf_file(url, file_path):
     return False
 
 
+
+async def fetch_json_from_api_async(url, headers):
+    """
+    Tries to fetch JSON from URL asynchronously using a 3-tier Multi-Agent Fallback Chain:
+    1. Cloudscraper (Cloudflare bypass)
+    2. Requests (Standard sync fallback run in thread)
+    3. aiohttp (Asynchronous SSL-bypass fallback)
+    Returns parsed JSON dict, or None on failure.
+    """
+    import cloudscraper
+    import requests
+    import aiohttp
+    import asyncio
+    
+    # Tier 1: Cloudscraper
+    try:
+        print(f"🔗 [JSON Tier 1] Trying Cloudscraper: {url}")
+        scraper = cloudscraper.create_scraper()
+        r = await asyncio.to_thread(scraper.get, url, headers=headers, timeout=15)
+        if r.status_code == 200:
+            data = r.json()
+            if isinstance(data, dict) and data.get("success"):
+                print("✅ [JSON Tier 1] Cloudscraper succeeded!")
+                return data
+    except Exception as e:
+        print(f"⚠️ [JSON Tier 1] Cloudscraper failed: {e}")
+        
+    # Tier 2: Standard Requests
+    try:
+        print(f"🔗 [JSON Tier 2] Trying standard Requests: {url}")
+        r = await asyncio.to_thread(requests.get, url, headers=headers, timeout=15)
+        if r.status_code == 200:
+            data = r.json()
+            if isinstance(data, dict) and data.get("success"):
+                print("✅ [JSON Tier 2] Requests succeeded!")
+                return data
+    except Exception as e:
+        print(f"⚠️ [JSON Tier 2] Requests failed: {e}")
+        
+    # Tier 3: Async aiohttp
+    try:
+        print(f"🔗 [JSON Tier 3] Trying async aiohttp: {url}")
+        connector = aiohttp.TCPConnector(ssl=False)
+        async with aiohttp.ClientSession(connector=connector) as session:
+            async with session.get(url, headers=headers, timeout=15) as r:
+                if r.status == 200:
+                    data = await r.json()
+                    if isinstance(data, dict) and data.get("success"):
+                        print("✅ [JSON Tier 3] aiohttp succeeded!")
+                        return data
+    except Exception as e:
+        print(f"⚠️ [JSON Tier 3] aiohttp failed: {e}")
+        
+    return None
+
+
 def normalize_thumbnail(input_path, output_path="thumb.jpg"):
     """
     Converts any image (PNG, JPEG, etc.) to JPEG format and resizes it for Telegram thumbnail safety.
@@ -2664,103 +2720,98 @@ async def moni_handler(client: Client, m: Message):
                             "type": expected_type
                         })
                     else:
-                        # Fetch JSON from URL Generator API dynamically
+                        # Fetch JSON dynamically using our robust 3-tier Multi-Agent Fallback Chain
                         is_json_response = False
-                        try:
-                            print(f"🔗 Attempting to fetch JSON from URL with Cloudscraper: {url}")
-                            headers = {
-                                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-                            }
-                            scraper = cloudscraper.create_scraper()
-                            resp = scraper.get(url, headers=headers, timeout=15)
-                            if resp.status_code == 200:
-                                try:
-                                    json_data = resp.json()
-                                    if isinstance(json_data, dict) and json_data.get("success"):
-                                        is_json_response = True
-                                        extracted_links = []
-                                        # Parse structure: {"success": true, "data": {"links": [{"url": "...", "title": "...", "type": "video|pdf"}]}}
-                                        data = json_data.get("data", {})
-                                        links_list = data.get("links", [])
-                                        for link in links_list:
-                                            if isinstance(link, dict):
-                                                l_type = link.get("type", "").lower()
-                                                l_title = link.get("title", "")
-                                                l_url = link.get("url")
-                                                l_quality = link.get("quality", "")
-                                                if l_url:
-                                                    extracted_links.append({
-                                                        "title": l_title,
-                                                        "url": l_url,
-                                                        "type": l_type,
-                                                        "quality": l_quality
-                                                    })
+                        headers = {
+                            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+                        }
+                        json_data = await fetch_json_from_api_async(url, headers)
+                        if json_data:
+                            try:
+                                is_json_response = True
+                                extracted_links = []
+                                # Parse structure: {"success": true, "data": {"links": [{"url": "...", "title": "...", "type": "video|pdf"}]}}
+                                data = json_data.get("data", {})
+                                links_list = data.get("links", [])
+                                for link in links_list:
+                                    if isinstance(link, dict):
+                                        l_type = link.get("type", "").lower()
+                                        l_title = link.get("title", "")
+                                        l_url = link.get("url")
+                                        l_quality = link.get("quality", "")
+                                        if l_url:
+                                            extracted_links.append({
+                                                "title": l_title,
+                                                "url": l_url,
+                                                "type": l_type,
+                                                "quality": l_quality
+                                            })
+                                
+                                # Robust matching logic filtering by expected_type
+                                matched_items = []
+                                clean_txt_title = name1.lower().strip()
+                                clean_txt_title = re.sub(r'^\d+[\s\)\.\-\_]+', '', clean_txt_title).strip()
+                                clean_txt_title = re.sub(r'\b\d{3,4}p\b', '', clean_txt_title).strip()
+                                
+                                for link in extracted_links:
+                                    if link.get("type") == expected_type:
+                                        json_title = link.get('title', '').lower().strip()
+                                        json_title_clean = re.sub(r'^\d+[\s\)\.\-\_]+', '', json_title).strip()
+                                        json_title_clean = re.sub(r'\b\d{3,4}p\b', '', json_title_clean).strip()
                                         
-                                        # Robust matching logic filtering by "video" type for link generators
-                                        matched_items = []
-                                        clean_txt_title = name1.lower().strip()
-                                        clean_txt_title = re.sub(r'^\d+[\s\)\.\-\_]+', '', clean_txt_title).strip()
-                                        clean_txt_title = re.sub(r'\b\d{3,4}p\b', '', clean_txt_title).strip()
-                                        
+                                        # Strict Substring Match
+                                        if (clean_txt_title in json_title_clean or json_title_clean in clean_txt_title):
+                                            matched_items.append(link)
+                                
+                                # Significant word matching if strict fails
+                                if not matched_items:
+                                    ignore_words = {'class', 'lecture', 'video', 'pdf', 'chapter', 'notes', 'part', 'topic', 'subject', 'rozgar', 'with', 'ankit', 'and', 'the', 'for', 'of', 'in', 'to', 'by'}
+                                    txt_words = [w for w in clean_txt_title.split() if len(w) > 2 and w not in ignore_words]
+                                    if txt_words:
                                         for link in extracted_links:
                                             if link.get("type") == expected_type:
                                                 json_title = link.get('title', '').lower().strip()
                                                 json_title_clean = re.sub(r'^\d+[\s\)\.\-\_]+', '', json_title).strip()
                                                 json_title_clean = re.sub(r'\b\d{3,4}p\b', '', json_title_clean).strip()
+                                                json_title_words = json_title_clean.split()
                                                 
-                                                # Strict Substring Match
-                                                if (clean_txt_title in json_title_clean or json_title_clean in clean_txt_title):
+                                                matching_words_count = sum(1 for w in txt_words if w in json_title_words)
+                                                if len(txt_words) > 1 and matching_words_count >= 2:
                                                     matched_items.append(link)
-                                        
-                                        # Significant word matching if strict fails
-                                        if not matched_items:
-                                            ignore_words = {'class', 'lecture', 'video', 'pdf', 'chapter', 'notes', 'part', 'topic', 'subject', 'rozgar', 'with', 'ankit', 'and', 'the', 'for', 'of', 'in', 'to', 'by'}
-                                            txt_words = [w for w in clean_txt_title.split() if len(w) > 2 and w not in ignore_words]
-                                            if txt_words:
-                                                for link in extracted_links:
-                                                    if link.get("type") == expected_type:
-                                                        json_title = link.get('title', '').lower().strip()
-                                                        json_title_clean = re.sub(r'^\d+[\s\)\.\-\_]+', '', json_title).strip()
-                                                        json_title_clean = re.sub(r'\b\d{3,4}p\b', '', json_title_clean).strip()
-                                                        json_title_words = json_title_clean.split()
-                                                        
-                                                        matching_words_count = sum(1 for w in txt_words if w in json_title_words)
-                                                        if len(txt_words) > 1 and matching_words_count >= 2:
-                                                            matched_items.append(link)
-                                                        elif len(txt_words) == 1 and matching_words_count == 1:
-                                                            matched_items.append(link)
-                                                            
-                                        # Fallback: if still no match, pick the first video
-                                        if not matched_items:
-                                            for link in extracted_links:
-                                                if link.get("type") == expected_type:
+                                                elif len(txt_words) == 1 and matching_words_count == 1:
                                                     matched_items.append(link)
-                                                    break
-                                        
-                                        # Compile final items
-                                        final_items = []
-                                        if matched_items:
-                                            selected_video = None
-                                            for vid in matched_items:
-                                                vid_quality = vid.get("quality", "")
-                                                if numeric_res in vid_quality:
-                                                    selected_video = vid
-                                                    break
-                                            if not selected_video:
-                                                selected_video = matched_items[0]
-                                            final_items.append(selected_video)
-                                            
-                                        for item in final_items:
-                                            all_download_items.append({
-                                                "title": item.get("title", name1),
-                                                "url": item.get("url"),
-                                                "type": expected_type
-                                            })
-                                        print(f"✅ Extracted {len(all_download_items)} matched links from JSON API")
-                                except Exception as json_err:
-                                    print(f"⚠️ Response not in JSON format: {json_err}")
-                        except Exception as req_err:
-                            print(f"⚠️ API fetch error: {req_err}")
+                                                    
+                                # Fallback: if still no match, pick the first item of expected_type
+                                if not matched_items:
+                                    for link in extracted_links:
+                                        if link.get("type") == expected_type:
+                                            matched_items.append(link)
+                                            break
+                                
+                                # Compile final items
+                                final_items = []
+                                if expected_type == "video" and matched_items:
+                                    selected_video = None
+                                    for vid in matched_items:
+                                        vid_quality = vid.get("quality", "")
+                                        if numeric_res in vid_quality:
+                                            selected_video = vid
+                                            break
+                                    if not selected_video:
+                                        selected_video = matched_items[0]
+                                    final_items.append(selected_video)
+                                elif matched_items:
+                                    final_items.append(matched_items[0])
+                                    
+                                for item in final_items:
+                                    all_download_items.append({
+                                        "title": item.get("title", name1),
+                                        "url": item.get("url"),
+                                        "type": expected_type
+                                    })
+                                print(f"✅ Extracted {len(all_download_items)} matched links from JSON API")
+                            except Exception as json_err:
+                                print(f"⚠️ Response not in JSON format: {json_err}")
                         
                         # Fallback to direct video URL download if API returned empty
                         if not is_json_response or not all_download_items:
