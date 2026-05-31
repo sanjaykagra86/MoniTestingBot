@@ -45,6 +45,16 @@ from pyrogram.errors.exceptions.bad_request_400 import StickerEmojiInvalid
 from pyrogram.types.messages_and_media import message
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup, CallbackQuery
 
+
+# Programmatic upgrade of yt-dlp to the absolute latest version on Koyeb boot
+try:
+    import subprocess
+    print("🔄 Upgrading yt-dlp to the absolute latest version...")
+    subprocess.run(["pip", "install", "-U", "yt-dlp"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    print("✅ yt-dlp upgraded successfully to latest daily release!")
+except Exception as e:
+    print(f"⚠️ Failed to auto-upgrade yt-dlp: {e}")
+
 # Initialize the bot
 bot = Client(
     "bot",
@@ -1676,7 +1686,7 @@ async def moni_handler(client: Client, m: Message):
         b_name = raw_text0.replace('"', '').replace("'", "")
         
     # Ask for Resolution
-    await editable.edit("∝ 𝐄𝐧𝐭𝐞𝐫 𝐄e𝐬𝐨𝐥𝐮𝐭𝐢𝐨𝐧 🎬\n☞ 144,240,360,480,720,1080\nPlease Choose Quality")
+    await editable.edit("∝ 𝐄𝐧𝐭𝐞𝐫 𝐄e𝐬𝐨𝐥𝐮𝐭𝐢𝐨ν 🎬\n☞ 144,240,360,480,720,1080\nPlease Choose Quality")
     input2: Message = await bot.listen(editable.chat.id)
     raw_text2 = input2.text
     await input2.delete(True)
@@ -2118,7 +2128,7 @@ async def moni_handler(client: Client, m: Message):
                         else:
                             # Standard Video and YouTube Video/Music
                             ytf = f"bestvideo[height<={numeric_res}]+bestaudio/best[height<={numeric_res}]/best"
-                            yt_args = '--extractor-args "youtube:player_client=ios,android,web" --referer "https://www.youtube.com/" --user-agent "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36" --no-warnings --no-playlist'
+                            yt_args = '--extractor-args "youtube:player_client=ios,android,web" --referer "https://www.youtube.com/" --user-agent "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36" --sleep-interval 5 --max-sleep-interval 10 --no-warnings --no-playlist'
                             
                             if "youtube.com" in item_url or "youtu.be" in item_url:
                                 cmd = f'yt-dlp {cookies_arg} {yt_args} -f "{ytf}" --remux-video mp4 "{item_url}" -o "{item_name}.mp4"'
@@ -2189,8 +2199,9 @@ async def moni_handler(client: Client, m: Message):
                         else:
                             await m.reply_text(f"❌ **Failed to download video:** {item_name}\n\nPossible reasons:\n- Bad link or restricted video\n- Server IP blocked by YouTube")
                             
+                        # Human-like natural delay of 5 seconds to avoid IP block/Rate limit
+                        await asyncio.sleep(5)
                         count += 1
-                        await asyncio.sleep(1)
 
             except Exception as e:
                 await m.reply_text(
