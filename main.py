@@ -2724,7 +2724,7 @@ async def moni_handler(client: Client, m: Message):
                         
                         # Command generation matching platforms
                         if "acecwply" in item_url:
-                            cmd = f'yt-dlp -o "{item_name}.%(ext)s" -f "bestvideo[height<={numeric_res}]+bestaudio" --hls-prefer-ffmpeg --no-keep-video --remux-video mkv --no-warning "{item_url}"'
+                            cmd = f'yt-dlp -o "{item_name}.%(ext)s" -f "bestvideo[height<={numeric_res}]+bestaudio" --hls-prefer-ffmpeg --concurrent-fragments 16 --no-keep-video --remux-video mkv --no-warning "{item_url}"'
                         
                         elif "visionias" in item_url:
                             try:
@@ -2732,10 +2732,10 @@ async def moni_handler(client: Client, m: Message):
                                     async with session.get(item_url, headers={'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.9', 'Accept-Language': 'en-US,en;q=0.9', 'Cache-Control': 'no-cache', 'Connection': 'keep-alive', 'Pragma': 'no-cache', 'Referer': 'http://www.visionias.in/', 'Sec-Fetch-Dest': 'iframe', 'Sec-Fetch-Mode': 'navigate', 'Sec-Fetch-Site': 'cross-site', 'Upgrade-Insecure-Requests': '1', 'User-Agent': 'Mozilla/5.0 (Linux; Android 12; RMX2121) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/107.0.0.0 Mobile Safari/537.36', 'sec-ch-ua': '"Chromium";v="107", "Not=A?Brand";v="24"', 'sec-ch-ua-mobile': '?1', 'sec-ch-ua-platform': '"Android"'}) as resp:
                                         text = await resp.text()
                                         item_url = re.search(r"(https://.*?playlist.m3u8.*?)\"", text).group(1)
-                                cmd = f'yt-dlp --remux-video mp4 -o "{item_name}.mp4" "{item_url}"'
+                                cmd = f'yt-dlp --concurrent-fragments 16 --remux-video mp4 -o "{item_name}.mp4" "{item_url}"'
                             except Exception as e:
                                 print(f"VisionIAS processing failed: {e}")
-                                cmd = f'yt-dlp --remux-video mp4 -o "{item_name}.mp4" "{item_url}"'
+                                cmd = f'yt-dlp --concurrent-fragments 16 --remux-video mp4 -o "{item_name}.mp4" "{item_url}"'
                         
                         elif 'classplusapp' in item_url:
                             try:
@@ -2754,7 +2754,7 @@ async def moni_handler(client: Client, m: Message):
                                 item_url = response.json()['url']
                             except Exception as e:
                                 print(f"Classplus parsing failed: {e}")
-                            cmd = f'yt-dlp --remux-video mp4 -o "{item_name}.mp4" "{item_url}"'
+                            cmd = f'yt-dlp --concurrent-fragments 16 --remux-video mp4 -o "{item_name}.mp4" "{item_url}"'
                         
                         elif "tencdn.classplusapp" in item_url or "media-cdn-alisg.classplusapp.com" in item_url or "media-cdn.classplusapp.com" in item_url:
                             try:
@@ -2764,7 +2764,7 @@ async def moni_handler(client: Client, m: Message):
                                 item_url = response.json()['url']
                             except Exception as e:
                                 print(f"Classplus parsing failed: {e}")
-                            cmd = f'yt-dlp --remux-video mp4 -o "{item_name}.mp4" "{item_url}"'
+                            cmd = f'yt-dlp --concurrent-fragments 16 --remux-video mp4 -o "{item_name}.mp4" "{item_url}"'
                         
                         elif "streamtape.to" in item_url or "m4uplay.com" in item_url or "gofile.io" in item_url or "bilibili.com" in item_url or "twitch.tv" in item_url or "dailymotion.com" in item_url or "facebook.com" in item_url or "tiktok.com" in item_url or "bitchute.com" in item_url or "x.com" in item_url or "twitter.com" in item_url or "vimeo.com" in item_url or "periscope.tv" in item_url or "peertube" in item_url or "metacafe.com" in item_url or "archive.org" in item_url or "rumble.com" in item_url or "vk.com" in item_url or "zippyshare.com" in item_url or "coub.com" in item_url or "giphy.com" in item_url:
                             cmd = f'yt-dlp {insta_cookies_arg if "instagram" in item_url else ""} --remux-video mp4 -o "{item_name}.mp4" "{item_url}"'
@@ -2786,7 +2786,7 @@ async def moni_handler(client: Client, m: Message):
                             if po_token:
                                 yt_args = f'--extractor-args "youtube:player_client=ios,android,web;po_token=web+{po_token}" --referer "https://www.youtube.com/" --user-agent "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36" --sleep-interval 5 --max-sleep-interval 10 --no-warnings --no-playlist'
                             else:
-                                yt_args = '--extractor-args "youtube:player_client=ios,android,web" --referer "https://www.youtube.com/" --user-agent "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36" --sleep-interval 5 --max-sleep-interval 10 --no-warnings --no-playlist'
+                                yt_args = '--extractor-args "youtube:player_client=ios,android,web" --referer "https://www.youtube.com/" --user-agent "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36" --concurrent-fragments 16 --buffer-size 16K --sleep-interval 5 --max-sleep-interval 10 --no-warnings --no-playlist'
                             
                             if "youtube.com" in item_url or "youtu.be" in item_url:
                                 cmd = f'yt-dlp {cookies_arg} {yt_args} -f "{ytf}" --remux-video mp4 "{item_url}" -o "{item_name}.mp4"'
