@@ -86,6 +86,62 @@ def detect_link_type_from_txt(txt_url: str) -> str:
     else:
         return "unknown"
 
+
+async def download_google_drive(url, name):
+    """
+    Downloads a file from Google Drive, dynamically detecting if it is a PDF or a Video
+    and returning the path with the correct extension.
+    """
+    import os
+    import re
+    import aiohttp
+    import aiofiles
+    
+    # Extract file ID
+    file_id = ""
+    if "drive.google.com" in url:
+        match = re.search(r'/file/d/([a-zA-Z0-9_-]+)', url)
+        if match:
+            file_id = match.group(1)
+        else:
+            match = re.search(r'id=([a-zA-Z0-9_-]+)', url)
+            if match:
+                file_id = match.group(1)
+    
+    if not file_id:
+        return None, "unknown"
+        
+    direct_url = f"https://docs.google.com/uc?export=download&id={file_id}"
+    
+    try:
+        async with aiohttp.ClientSession() as session:
+            async with session.get(direct_url) as resp:
+                if resp.status == 200:
+                    content_type = resp.headers.get("Content-Type", "").lower()
+                    
+                    # Determine extension
+                    if "pdf" in content_type:
+                        ext = "pdf"
+                    elif "video" in content_type or "mp4" in content_type or "mkv" in content_type:
+                        ext = "mp4"
+                    else:
+                        # Fallback to checking Content-Disposition header
+                        cd = resp.headers.get("Content-Disposition", "").lower()
+                        if ".pdf" in cd:
+                            ext = "pdf"
+                        elif any(v in cd for v in [".mp4", ".mkv", ".avi", ".mov"]):
+                            ext = "mp4"
+                        else:
+                            ext = "pdf" # default
+                            
+                    file_path = f"{name}.{ext}"
+                    async with aiofiles.open(file_path, mode='wb') as f:
+                        await f.write(await resp.read())
+                    return file_path, ext
+    except Exception as e:
+        print(f"⚠️ Google Drive direct download failed: {e}")
+    return None, "unknown"
+
 def normalize_thumbnail(input_path, output_path="thumb.jpg"):
     """
     Converts any image (PNG, JPEG, etc.) to JPEG format and resizes it for Telegram thumbnail safety.
@@ -2402,19 +2458,31 @@ async def moni_handler(client: Client, m: Message):
                 cc2 = f'**📁 FILE ID: {str(count).zfill(3)}.\n\n📄 Title: {name1} 𝄟✮͢🦋⃟≛⃝m✮⃝oni.html \n\n<pre><code>🔖 Batch Name: {b_name}</code></pre>\n\n📥 Extracted By : {CR}**'
                 cc3 = f'**📷 IMAGE ID: {str(count).zfill(3)}.\n\n📄 Title: {name1} 𝄟✮͢🦋⃟≛⃝m✮⃝oni.png \n\n<pre><code>🔖 Batch Name: {b_name}</code></pre>\n\n📥 Extracted By : {CR}**'
 
-                # --- 1. DIRECT DOWNLOAD FOR GOOGLE DRIVE ---
+                # --- 1. DIRECT DOWNLOAD FOR GOOGLE DRIVE (DYNAMIC VIDEO OR PDF) ---
                 if "drive" in url:
                     try:
-                        ka = await helper.download(url, name)
-                        pdf_thumb = thumb if (thumb and thumb != "no" and os.path.exists(thumb)) else None
-                        copy = await bot.send_document(chat_id=m.chat.id, document=ka, caption=cc1, thumb=pdf_thumb)
-                        count += 1
-                        os.remove(ka)
-                        await asyncio.sleep(1)
+                        print(f"📥 Downloading Google Drive item: {name}")
+                        downloaded_file, file_ext = await download_google_drive(url, name)
+                        if downloaded_file and os.path.exists(downloaded_file):
+                            if file_ext == "pdf":
+                                pdf_thumb = thumb if (thumb and thumb != "no" and os.path.exists(thumb)) else None
+                                copy = await bot.send_document(chat_id=m.chat.id, document=downloaded_file, caption=cc1, thumb=pdf_thumb)
+                            else:
+                                # Video: send using helper.send_vid!
+                                prog = await m.reply_text(f"**Uploading Google Drive Video...**\n\n📄 **Title:** `{name}`")
+                                await helper.send_vid(bot, m, cc, downloaded_file, thumb, name, prog)
+                            count += 1
+                            try: os.remove(downloaded_file)
+                            except: pass
+                            await asyncio.sleep(1)
+                        else:
+                            await m.reply_text(f"❌ Failed to download Google Drive file: {name1}")
                     except FloodWait as e:
                         await m.reply_text(str(e))
                         await asyncio.sleep(2)
                         continue
+                    except Exception as e:
+                        await m.reply_text(f"Error Google Drive download: {e}")
                 
                 # --- 2. DIRECT DOWNLOAD FOR STANDARD PDF ---
                 elif ".pdf" in url:
