@@ -2072,6 +2072,37 @@ async def stop_handler(client, message: Message):
     await message.reply_text("♦️ **Bot Stopped.** Restarting now...", True)
     os.execl(sys.executable, sys.executable, *sys.argv)
 
+# New TXT download command - OWNER ONLY
+@bot.on_message(filters.command("txt"))
+async def txt_handler(client: Client, message: Message):
+    self.last_activity = time.time()
+
+    if not self.is_owner(message.from_user.id):
+        await message.reply_text(
+            "🚫 **Access Denied!**\n\n"
+            "This command is only available for the bot owner.",
+            parse_mode=ParseMode.MARKDOWN
+        )
+        return
+
+    await self.download_manager.handle_txt_command(client, message)
+
+# Document handler for TXT files - OWNER ONLY
+@bot.on_message(filters.document & filters.private)
+async def document_handler(client: Client, message: Message):
+    self.last_activity = time.time()
+
+    if not self.is_owner(message.from_user.id):
+        await message.reply_text(
+            "🚫 **Access Denied!**\n\n"
+            "TXT file upload is only available for the bot owner.",
+            parse_mode=ParseMode.MARKDOWN
+        )
+        return
+
+    if await self.download_manager.handle_txt_document(client, message):
+        return
+
 # 7. /moni - Moni handler for premium users
 @bot.on_message(filters.command("moni"))
 async def moni_handler(client: Client, m: Message):
