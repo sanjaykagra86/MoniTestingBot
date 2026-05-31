@@ -2921,16 +2921,20 @@ async def moni_handler(client: Client, m: Message):
 
 
 
+
 def safe_run(client):
     """
     Runs the Pyrogram client safely, catching FloodWait on startup
     and sleeping for the required time instead of crashing.
     """
     import time
-    from pyrogram.errors import FloodWait
+    from pyrogram.errors import FloodWait, Unauthorized, TokenInvalid
     from pyrogram.methods.utilities.idle import idle
+    
+    retry_delay = 10
     while True:
         try:
+            print("🔄 Attempting to start Telegram Bot...")
             client.start()
             print("✅ Bot started successfully!")
             idle()
@@ -2939,11 +2943,16 @@ def safe_run(client):
         except FloodWait as e:
             print(f"⚠️ Telegram FloodWait: Must wait for {e.value} seconds before logging in.")
             time.sleep(e.value + 5)
-        except Exception as e:
-            print(f"❌ Startup Error: {e}")
+        except (Unauthorized, TokenInvalid) as e:
+            print(f"❌ Critical Authentication Error: {e}. Stopping bot.")
             break
+        except Exception as e:
+            print(f"⚠️ Startup connection issue: {e}. Retrying in {retry_delay} seconds...")
+            time.sleep(retry_delay)
+            retry_delay = min(60, retry_delay + 10)
 
 safe_run(bot)
+
 
 if __name__ == "__main__":
     asyncio.run(main())
