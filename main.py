@@ -1603,7 +1603,7 @@ async def moni_handler(client: Client, m: Message):
         b_name = raw_text0
         
     # Ask for Resolution
-    await editable.edit("∝ 𝐄𝐧𝐭𝐞𝐫 𝐄𝐞𝐬𝐨𝐥𝐮𝐭𝐢𝐨𝐧 🎬\n☞ 144,240,360,480,720,1080\nPlease Choose Quality")
+    await editable.edit("∝ 𝐄𝐧𝐭𝐞𝐫 𝐄𝐞𝐬𝐨λ𝐮𝐭𝐢𝐨𝐧 🎬\n☞ 144,240,360,480,720,1080\nPlease Choose Quality")
     input2: Message = await bot.listen(editable.chat.id)
     raw_text2 = input2.text
     await input2.delete(True)
@@ -1763,25 +1763,46 @@ async def moni_handler(client: Client, m: Message):
                                         json_title_clean = re.sub(r'^\d+[\s\)\.\-\_]+', '', json_title).strip()
                                         json_title_clean = re.sub(r'\b\d{3,4}p\b', '', json_title_clean).strip()
                                         
-                                        # Fuzzy substring match
-                                        if (clean_txt_title in json_title_clean or 
-                                            json_title_clean in clean_txt_title or
-                                            any(word in json_title_clean for word in clean_txt_title.split() if len(word) > 3)):
+                                        # Strict Substring Match
+                                        if (clean_txt_title in json_title_clean or json_title_clean in clean_txt_title):
                                             if link.get('type') == 'video':
                                                 matched_videos.append(link)
                                             elif link.get('type') == 'pdf':
                                                 matched_pdfs.append(link)
                                     
-                                    # If no matched video or pdf found, fallback to use all links
+                                    # If strict match fails, try significant word matching (ignoring common course words)
                                     if not matched_videos and not matched_pdfs:
-                                        print("⚠️ No direct match found in JSON. Fallback to using all links in JSON.")
+                                        ignore_words = {'class', 'lecture', 'video', 'pdf', 'chapter', 'notes', 'part', 'topic', 'subject', 'rozgar', 'with', 'ankit', 'and', 'the', 'for', 'of', 'in', 'to', 'by'}
+                                        txt_words = [w for w in clean_txt_title.split() if len(w) > 2 and w not in ignore_words]
+                                        
+                                        for link in extracted_links:
+                                            json_title = link.get('title', '').lower().strip()
+                                            json_title_clean = re.sub(r'^\d+[\s\)\.\-\_]+', '', json_title).strip()
+                                            json_title_clean = re.sub(r'\b\d{3,4}p\b', '', json_title_clean).strip()
+                                            json_title_words = json_title_clean.split()
+                                            
+                                            # Check significant words match
+                                            matching_words_count = sum(1 for w in txt_words if w in json_title_words)
+                                            if len(txt_words) > 1 and matching_words_count >= 2:
+                                                if link.get('type') == 'video':
+                                                    matched_videos.append(link)
+                                                elif link.get('type') == 'pdf':
+                                                    matched_pdfs.append(link)
+                                            elif len(txt_words) == 1 and matching_words_count == 1:
+                                                if link.get('type') == 'video':
+                                                    matched_videos.append(link)
+                                                elif link.get('type') == 'pdf':
+                                                    matched_pdfs.append(link)
+                                                    
+                                    # Fallback if no match found: ONLY pick the first video from the JSON, NOT everything!
+                                    if not matched_videos and not matched_pdfs:
+                                        print("⚠️ No direct match found in JSON. Fallback to using first video from JSON.")
                                         for link in extracted_links:
                                             if link.get('type') == 'video':
                                                 matched_videos.append(link)
-                                            elif link.get('type') == 'pdf':
-                                                matched_pdfs.append(link)
+                                                break
                                     
-                                    # Select exactly ONE video based on quality preferences
+                                    # Select EXACTLY ONE item per line (either the matching video or matching PDF)
                                     final_items = []
                                     if matched_videos:
                                         selected_video = None
@@ -1794,10 +1815,9 @@ async def moni_handler(client: Client, m: Message):
                                         if not selected_video:
                                             selected_video = matched_videos[0]
                                         final_items.append(selected_video)
-                                        
-                                    # Select matching PDF
-                                    if matched_pdfs:
-                                        final_items.extend(matched_pdfs)
+                                    elif matched_pdfs:
+                                        # If no matched video, but matching PDF exists, select the PDF
+                                        final_items.append(matched_pdfs[0])
                                         
                                     for item in final_items:
                                         all_download_items.append({
@@ -1820,7 +1840,7 @@ async def moni_handler(client: Client, m: Message):
                             "type": "pdf" if (".pdf" in url.lower()) else "video"
                         })
                 
-                # Process each item
+                # Process each item (now guaranteed to be at most 1 item per line!)
                 for item in all_download_items:
                     item_url = item.get("url")
                     item_title = item.get("title", name1)
@@ -2028,4 +2048,43 @@ async def moni_handler(client: Client, m: Message):
         await m.reply_text(str(e))
     await m.reply_text("🔰Done Boss🔰")
 
+
+
+
+
+# Start command handler
+@bot.on_message(filters.command(["start"]))
+async def start_command(bot: Client, message: Message):
+    # Send a loading message
+    loading_message = await bot.send_message(
+        chat_id=message.chat.id,
+        text="Loading... ⏳🔄"
+    )
+  
+    # Choose a random image URL
+    random_image_url = random.choice(image_urls)
+    
+    # Caption for the image
+    caption = (
+        "**𝐇𝐞𝐥λ𝐨 𝐃𝐞𝐚𝐫 👋!**\n\n"
+        "➠ **𝐈 𝐚𝐦 λ 𝐓𝐞𝐱𝐭 𝐃𝐨𝐰𝐧λ𝐨𝐚𝐝𝐞𝐫 𝐁𝐨𝐭 𝐌𝐚𝐝𝐞 𝐖𝐢𝐭𝐡 ♥️**\n"
+        "➠ **Can Extract Videos & PDFs From Your Text File and Upload to Telegram!**\n"
+        "➠ **For Guide Use Command /guide 📖**\n\n"
+        "➠ **Use /moni Command to Download From TXT File** 📄\n\n"
+        "➠ **𝐌𝐚𝐝𝐞 𝐁𝐲:** **[SanjayKagra86](https://t.me/SanjayKagra86)🩷**"
+    )
+
+    # Send the image with caption and buttons
+    await bot.send_photo(
+        chat_id=message.chat.id,
+        photo=random_image_url,
+        caption=caption,
+        reply_markup=keyboard
+    )
+
+    # Delete the loading message
+    await loading_message.delete()
+
 bot.run()
+if __name__ == "__main__":
+    asyncio.run(main())
