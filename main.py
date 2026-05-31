@@ -344,13 +344,6 @@ os.makedirs(DOWNLOAD_DIR, exist_ok=True)
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 # Read premium user data
-def read_subscription_data():
-    file_path = "premium_users.txt"
-    if os.path.exists(file_path):
-        with open(file_path, "r", encoding="utf-8") as f:
-            return [line.strip().split(",") for line in f.readlines()]
-    return []
-
 # Modify text file content
 def modify_text(file_path, replacements, insertions, additions):
     with open(file_path, "r", encoding="utf-8") as f:
@@ -556,9 +549,6 @@ async def add_channel(client, message: Message):
 
 
 # 📌 Subscription Check
-def read_subscription_data():
-    return [("123456789", "Premium")]  # Replace with actual user data
-
 # 🔍 Scraping using Playwright (Fastest)
 async def scrape_with_playwright(url):
     try:
@@ -649,14 +639,6 @@ async def webscrape(client, message: Message):
 download_dir = 'downloads/json'
 if not os.path.exists(download_dir):
     os.makedirs(download_dir)
-
-def read_subscription_data():
-    """ Read subscription data from a file. """
-    try:
-        with open("subscriptions.json", "r") as file:
-            return json.load(file)
-    except (FileNotFoundError, json.JSONDecodeError):
-        return []
 
 @bot.on_message(filters.command('j2t'))
 async def json_to_txt(client, message: Message):
@@ -969,16 +951,6 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(
 
 # --- Utility Functions ---
 
-def read_subscription_data():
-    """
-    Reads subscription data from a JSON file to verify premium users.
-    """
-    try:
-        with open("subscription_data.json", "r") as file:
-            return json.load(file)  # Expected format: [["user_id", "expiry_date"], ...]
-    except FileNotFoundError:
-        return []
-
 def sanitize_filename(name):
     """
     Sanitizes a string to create a valid filename.
@@ -1149,539 +1121,6 @@ def sanitize_filename(filename):
     return sanitized_name
 
 # Function to read subscription data
-def read_subscription_data(file_name='subscription_data.txt'):
-    """Read subscription data from the file and return it as a list of tuples."""
-    subscription_data = []
-    try:
-        with open(file_name, 'r') as f:
-            for line in f:
-                user_id, expiration_date = line.strip().split()
-                subscription_data.append((user_id, expiration_date))
-    except FileNotFoundError:
-        # If the file doesn't exist, return an empty list
-        return []
-    return subscription_data
-
-# Function to find the differences between two text files
-def find_differences(file1, file2):
-    """Compare two .txt files and return the lines that are in the first file but not the second."""
-    if not os.path.exists(file1):
-        raise FileNotFoundError(f"{file1} not found.")
-    if not os.path.exists(file2):
-        raise FileNotFoundError(f"{file2} not found.")
-    
-    with open(file1, 'r') as f1:
-        file1_lines = f1.readlines()
-    
-    with open(file2, 'r') as f2:
-        file2_lines = f2.readlines()
-    
-    # Finding the difference (lines in file1 not in file2)
-    diff = [line for line in file1_lines if line not in file2_lines]
-    
-    return diff
-
-# Function to create a new file with the differing links and titles
-def create_diff_file(diff, output_filename="Moni_diff.txt"):
-    """Create a new file with the differing links."""
-    with open(output_filename, 'w') as f:
-        for line in diff:
-            f.write(line)
-
-
-# Create a directory for file downloads
-DOWNLOAD_DIR = 'downloads/'
-if not os.path.exists(DOWNLOAD_DIR):
-    os.makedirs(DOWNLOAD_DIR)  # Create the downloads directory if it doesn't exist
-
-
-
-#==================/Tcut==============
-
-
-# Handler for the /tcut command
-@bot.on_message(filters.command("tcut"))
-async def tcut_handler(client: Client, m: Message):
-    """
-    Command: /tcut
-    Allows the user to upload two .txt files, compares them, and generates a new file with the differences.
-    """
-    user_id = str(m.from_user.id)
-    
-    # Send initial message asking for subscription
-    subscription_msg = await m.reply_text("Checking subscription... Please wait.")
-    
-    # Check subscription status
-    subscription_data = read_subscription_data()
-    
-    # Check if user is a premium user
-    if not any(user[0] == user_id for user in subscription_data):
-        await subscription_msg.edit_text(
-            "🚫 **You are not a premium user.**\n\n"            
-        )
-        return
-
-    # Ask for the first .txt file
-    await subscription_msg.edit_text("📂 Please send the first .txt file.")
-    
-    # Wait for the first .txt file
-    first_file_message = await bot.listen(m.chat.id, filters.document)
-
-    if not first_file_message.document.file_name.endswith('.txt'):
-        await subscription_msg.edit_text("❌ Please send a valid .txt file.")
-        return
-    
-    # Sanitize the file name to avoid special characters
-    first_file_path = os.path.join(DOWNLOAD_DIR, sanitize_filename(f"first_file_{m.from_user.id}.txt"))
-    
-    # Send a message about downloading the file
-    await subscription_msg.edit_text(f"Downloading first file: {first_file_path}")
-    
-    # Download the file
-    await first_file_message.download(first_file_path)
-    
-    # Check if the file exists after downloading
-    if not os.path.exists(first_file_path):
-        await subscription_msg.edit_text(f"❌ The first file {first_file_path} was not downloaded correctly.")
-        return
-
-    # Confirmation of successful download
-    await subscription_msg.edit_text(f"First file downloaded successfully: {first_file_path}")
-    
-    # Delete the first file message after download
-    await first_file_message.delete()
-
-    # Ask for the second .txt file
-    await subscription_msg.edit_text("📂 Please send the second .txt file.")
-    
-    # Wait for the second .txt file
-    second_file_message = await bot.listen(m.chat.id, filters.document)
-
-    if not second_file_message.document.file_name.endswith('.txt'):
-        await subscription_msg.edit_text("❌ Please send a valid .txt file.")
-        return
-    
-    # Sanitize the file name to avoid special characters
-    second_file_path = os.path.join(DOWNLOAD_DIR, sanitize_filename(f"second_file_{m.from_user.id}.txt"))
-    
-    # Send a message about downloading the file
-    await subscription_msg.edit_text(f"Downloading second file: {second_file_path}")
-    
-    # Download the file
-    await second_file_message.download(second_file_path)
-    
-    # Check if the second file exists after downloading
-    if not os.path.exists(second_file_path):
-        await subscription_msg.edit_text(f"❌ The second file {second_file_path} was not downloaded correctly.")
-        return
-
-    # Confirmation of successful download
-    await subscription_msg.edit_text(f"Second file downloaded successfully: {second_file_path}")
-    
-    # Delete the second file message after download
-    await second_file_message.delete()
-
-    # Find differences between the two files
-    try:
-        diff = find_differences(first_file_path, second_file_path)
-    except FileNotFoundError as e:
-        await subscription_msg.edit_text(str(e))
-        return
-
-    # If no differences found
-    if not diff:
-        await subscription_msg.edit_text("✅ No differences found between the two files.")
-        os.remove(first_file_path)
-        os.remove(second_file_path)
-        return
-
-    # Create the new file with differences
-    output_filename = os.path.join(DOWNLOAD_DIR, "Moni_diff.txt")
-    create_diff_file(diff, output_filename)
-
-    # Send the generated file to the user
-    await subscription_msg.edit_text("✅ Differences found! Sending the generated file...")
-
-    await client.send_document(m.chat.id, output_filename)
-
-    # Clean up the files
-    os.remove(first_file_path)
-    os.remove(second_file_path)
-    os.remove(output_filename)
-
-    # Final confirmation message
-    await subscription_msg.edit_text("✅ The file with the differing links has been sent.")
-
-
-#==========Notes===========
-
-import shutil
-import ffmpeg
-import speech_recognition as sr
-import cv2
-from fpdf import FPDF
-from pyrogram import Client, filters
-
-
-# 🔹 Subscription Data Reading
-def read_subscription_data():
-    try:
-        with open("subscription_data.txt", "r") as file:
-            return [line.strip().split() for line in file.readlines()]
-    except FileNotFoundError:
-        return []
-
-# 🔹 Check Subscription Status
-def check_subscription(user_id):
-    subscription_data = read_subscription_data()
-    return any(user[0] == user_id for user in subscription_data)
-
-# 🔹 Extract Audio from Video Using ffmpeg
-def extract_audio(video_path):
-    try:
-        audio_path = "audio.wav"
-        ffmpeg.input(video_path).output(audio_path).run(overwrite_output=True)
-        return audio_path
-    except Exception as e:
-        print(f"Error extracting audio: {e}")
-        return None
-
-# 🔹 Convert Audio to Text (Smart Notes)
-def audio_to_text(audio_path):
-    try:
-        recognizer = sr.Recognizer()
-        with sr.AudioFile(audio_path) as source:
-            audio_data = recognizer.record(source)
-        return recognizer.recognize_google(audio_data, language="hi-IN")  # Supports Hindi & English
-    except Exception as e:
-        print(f"Error converting audio to text: {e}")
-        return None
-
-# 🔹 Extract Frames from Video Using OpenCV
-def extract_frames(video_path):
-    try:
-        frames_folder = "frames"
-        os.makedirs(frames_folder, exist_ok=True)
-
-        cap = cv2.VideoCapture(video_path)
-        total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
-        frame_interval = max(1, total_frames // 10)  # Take only key frames
-
-        frame_count = 0
-        extracted = 0
-        while True:
-            success, frame = cap.read()
-            if not success:
-                break
-            if frame_count % frame_interval == 0:
-                cv2.imwrite(os.path.join(frames_folder, f"frame_{extracted}.jpg"), frame)
-                extracted += 1
-            frame_count += 1
-        cap.release()
-        return frames_folder
-    except Exception as e:
-        print(f"Error extracting frames: {e}")
-        return None
-
-# 🔹 Create a Beautiful PDF from Text
-def save_text_as_pdf(text, pdf_path):
-    try:
-        pdf = FPDF()
-        pdf.add_page()
-        pdf.set_font("Arial", style='', size=12)
-        pdf.multi_cell(0, 10, text, border=0, align="L")
-        pdf.output(pdf_path)
-        return True
-    except Exception as e:
-        print(f"Error saving PDF: {e}")
-        return False
-
-# 🔹 Create a PDF from Frames
-def frames_to_pdf(frames_folder, pdf_path):
-    try:
-        pdf = FPDF()
-        for img in sorted(os.listdir(frames_folder)):
-            pdf.add_page()
-            pdf.image(os.path.join(frames_folder, img), x=10, y=10, w=180)
-        pdf.output(pdf_path)
-        return True
-    except Exception as e:
-        print(f"Error creating frames PDF: {e}")
-        return False
-
-# 🔹 Create a Combined PDF (Text + Frames)
-def create_combined_pdf(text, frames_folder, pdf_path):
-    try:
-        pdf = FPDF()
-        pdf.add_page()
-        pdf.set_font("Arial", style='', size=12)
-        pdf.multi_cell(0, 10, f"📖 Audio Notes:\n\n{text}\n\n", border=0, align="L")
-
-        for img in sorted(os.listdir(frames_folder)):
-            pdf.add_page()
-            pdf.image(os.path.join(frames_folder, img), x=10, y=10, w=180)
-
-        pdf.output(pdf_path)
-        return True
-    except Exception as e:
-        print(f"Error creating combined PDF: {e}")
-        return False
-
-
-#===============/Notes==============
-
-
-# 🔹 Bot Command: Video to Smart Audio Notes
-@bot.on_message(filters.command("audio_notes"))
-async def process_audio_notes(client, message):
-    user_id = str(message.from_user.id)
-
-    if not check_subscription(user_id):
-        await message.reply_text(
-            "🚫 Access Denied!\n\n"
-            "🔑 Oops! It seems you're not a premium user. To unlock this feature, please contact the admin.\n\n"
-            "✨ Upgrade Now for premium benefits!"
-        )
-        return
-
-    msg = await message.reply("📥 Upload your video for Smart Audio Notes conversion. I'm ready to process it...🎬")
-
-    try:
-        # Wait for the user to send a video
-        video_message = await bot.listen(message.chat.id, filters.video)
-        video_path = await video_message.download()
-
-        await msg.edit("✅ Video Uploaded Successfully!\nProcessing your Audio Notes...🎧 Please wait...")
-
-        # Process video
-        audio_path = extract_audio(video_path)
-        if not audio_path:
-            await msg.edit("❌ Failed to extract audio. Please try again.")
-            return
-
-        text = audio_to_text(audio_path)
-        if not text:
-            await msg.edit("❌ Failed to convert audio to text. Please try again.")
-            return
-
-        # Ask the user to provide a name for the PDF
-        await msg.edit("🔧 Choose a name for your PDF or type default for the default name:")
-        response = await bot.listen(message.chat.id)
-
-        pdf_name = response.text.strip()
-        if pdf_name.lower() == "default":
-            pdf_name = "audio_notes"  # Default name if the user doesn't specify one
-
-        pdf_path = f"{pdf_name}.pdf"
-        if not save_text_as_pdf(text, pdf_path):
-            await msg.edit("❌ Failed to create PDF. Please try again.")
-            return
-
-        await msg.edit("✨ Almost Done!\nI'm preparing your Audio Notes PDF... 📄")
-        await message.reply_document(pdf_path, caption="📄 Here are your Smart Audio Notes!\n\n🔍 A detailed breakdown of the audio is now available.")
-
-        await msg.edit("✅ PDF Sent Successfully!\nYour Smart Audio Notes are ready for download.")
-
-    except Exception as e:
-        await msg.edit(f"❌ An error occurred: {e}")
-    finally:
-        # Clean up
-        if os.path.exists(video_path):
-            os.remove(video_path)
-        if os.path.exists(audio_path):
-            os.remove(audio_path)
-        if os.path.exists(pdf_path):
-            os.remove(pdf_path)
-
-
-
-
-#================Notes2================
-
-
-# 🔹 Bot Command: Video to Smart Frames Notes
-@bot.on_message(filters.command("frames_notes"))
-async def process_frames_notes(client, message):
-    user_id = str(message.from_user.id)
-
-    if not check_subscription(user_id):
-        await message.reply_text(
-            "🚫 Oops! Access Restricted.\n\n"
-            "🔑 You're not a premium user yet! To get exclusive access to Frames Notes, contact the admin.\n\n"
-            "✨ Become a Premium Member Now for instant access!"
-        )
-        return
-
-    msg = await message.reply("📥 Please upload your video to extract key frames for Smart Frames Notes...")
-
-    try:
-        # Wait for the user to send a video
-        video_message = await bot.listen(message.chat.id, filters.video)
-        video_path = await video_message.download()
-
-        await msg.edit("✅ Video Uploaded Successfully!\nExtracting key frames... 📸 Please wait...")
-
-        # Process video
-        frames_folder = extract_frames(video_path)
-        if not frames_folder:
-            await msg.edit("❌ Failed to extract frames. Please try again.")
-            return
-
-        # Ask the user to provide a name for the PDF
-        await msg.edit("🔧 Choose a name for your PDF or type default for the default name:")
-        response = await bot.listen(message.chat.id)
-
-        pdf_name = response.text.strip()
-        if pdf_name.lower() == "default":
-            pdf_name = "frames_notes"  # Default name if the user doesn't specify one
-
-        pdf_path = f"{pdf_name}.pdf"
-        if not frames_to_pdf(frames_folder, pdf_path):
-            await msg.edit("❌ Failed to create PDF. Please try again.")
-            return
-
-        await msg.edit("✨ Almost Done!\nPreparing your Frames Notes PDF... 📄")
-        await message.reply_document(pdf_path, caption="📄 Here are your Smart Frames Notes!\n\n📸 Key moments from your video are now captured in a PDF!")
-
-        await msg.edit("✅ PDF Sent Successfully!\nYour Smart Frames Notes are now ready for download.")
-
-    except Exception as e:
-        await msg.edit(f"❌ An error occurred: {e}")
-    finally:
-        # Clean up
-        if os.path.exists(video_path):
-            os.remove(video_path)
-        if os.path.exists(frames_folder):
-            shutil.rmtree(frames_folder)
-        if os.path.exists(pdf_path):
-            os.remove(pdf_path)
-
-
-
-
-#==============Notes3===============
-
-
-
-# 🔹 Bot Command: Video to Smart Combined Notes
-@bot.on_message(filters.command("combined_notes"))
-async def process_combined_notes(client, message):
-    user_id = str(message.from_user.id)
-
-    if not check_subscription(user_id):
-        await message.reply_text(
-            "🚫 Access Denied!\n\n"
-            "🔑 Sorry! You need a premium subscription to unlock this feature. Please contact the admin.\n\n"
-            "✨ Get Premium for combined video notes in both audio and frame format!"
-        )
-        return
-
-    msg = await message.reply("📥 Upload your video for Smart Combined Notes (Audio + Frames). I’m working on making your notes awesome... 🎥🎧")
-
-    try:
-        # Wait for the user to send a video
-        video_message = await bot.listen(message.chat.id, filters.video)
-        video_path = await video_message.download()
-
-        await msg.edit("✅ Video Uploaded Successfully!\nExtracting audio and frames... Please wait...")
-
-        # Process video (audio extraction)
-        audio_path = extract_audio(video_path)
-        if not audio_path:
-            await msg.edit("❌ Failed to extract audio. Please try again.")
-            return
-
-        text = audio_to_text(audio_path)
-        if not text:
-            await msg.edit("❌ Failed to convert audio to text. Please try again.")
-            return
-
-        # Process video (frame extraction)
-        frames_folder = extract_frames(video_path)
-        if not frames_folder:
-            await msg.edit("❌ Failed to extract frames. Please try again.")
-            return
-
-        # Ask the user to provide a name for the PDF
-        await msg.edit("🔧 Choose a name for your PDF or type default for the default name:")
-        response = await bot.listen(message.chat.id)
-
-        pdf_name = response.text.strip()
-        if pdf_name.lower() == "default":
-            pdf_name = "combined_notes"  # Default name if the user doesn't specify one
-
-        pdf_path = f"{pdf_name}.pdf"
-
-        # Create combined PDF (audio + frames)
-        if not create_combined_pdf(text, frames_folder, pdf_path):
-            await msg.edit("❌ Failed to create combined PDF. Please try again.")
-            return
-
-        await msg.edit("✨ Almost Done!\nI'm preparing your Combined Notes PDF... 📄")
-        await message.reply_document(pdf_path, caption="📄 Here are your Smart Combined Notes!\n\n📸 Audio & Frame-based notes are now combined in a single PDF!")
-
-        await msg.edit("✅ PDF Sent Successfully!\nYour Smart Combined Notes are ready for download.")
-
-    except Exception as e:
-        await msg.edit(f"❌ An error occurred: {e}")
-    finally:
-        # Clean up
-        if os.path.exists(video_path):
-            os.remove(video_path)
-        if os.path.exists(audio_path):
-            os.remove(audio_path)
-        if os.path.exists(pdf_path):
-            os.remove(pdf_path)
-        if os.path.exists(frames_folder):
-            shutil.rmtree(frames_folder)
-
-
-
-#===========Start============
-
-
-# Start command handler
-@bot.on_message(filters.command(["start"]))
-async def start_command(bot: Client, message: Message):
-    # Send a loading message
-    loading_message = await bot.send_message(
-        chat_id=message.chat.id,
-        text="Loading... ⏳🔄"
-    )
-  
-    # Choose a random image URL
-    random_image_url = random.choice(image_urls)
-    
-    # Caption for the image
-    caption = (
-        "**𝐇𝐞𝐥𝐥𝐨 𝐃𝐞𝐚𝐫 👋!**\n\n"
-        "➠ **𝐈 𝐚𝐦 𝐚 𝐓𝐞𝐱𝐭 𝐃𝐨𝐰𝐧𝐥𝐨𝐚𝐝𝐞𝐫 𝐁𝐨𝐭 𝐌𝐚𝐝𝐞 𝐖𝐢𝐭𝐡 ♥️**\n"
-        "➠ **Can Extract Videos & PDFs From Your Text File and Upload to Telegram!**\n"
-        "➠ **For Guide Use Command /guide 📖**\n\n"
-        "➠ **Use /moni Command to Download From TXT File** 📄\n\n"
-        "➠ **𝐌𝐚𝐝𝐞 𝐁𝐲:** **[SanjayKagra86](https://t.me/SanjayKagra86)🩷**"
-    )
-
-    # Send the image with caption and buttons
-    await bot.send_photo(
-        chat_id=message.chat.id,
-        photo=random_image_url,
-        caption=caption,
-        reply_markup=keyboard
-    )
-
-    # Delete the loading message
-    await loading_message.delete()
-
-
-
-#===============/Cookies================
-
-
-
-# Retrieve the cookies file path from the environment variable or set the default path
-COOKIES_FILE_PATH = os.getenv("COOKIES_FILE_PATH", "youtube_cookies.txt")
-ADMIN_ID = 5548106944  # Admin ID for restricting the command
 
 @bot.on_message(filters.command("cookies") & filters.private)
 async def cookies_handler(client: Client, m: Message):
@@ -1791,47 +1230,16 @@ CHANNELS_FILE = "channels_data.json"
 # Admin ID
 ADMIN_ID = 5548106944
 
-# Function to read subscription data
-def read_subscription_data():
-    if not os.path.exists(SUBSCRIPTION_FILE):
-        return []
-    try:
-        with open(SUBSCRIPTION_FILE, "r") as file:
-            return [line.strip().split(",") for line in file.readlines()]
-    except Exception as error:
-        print(f"Error reading subscription data: {error}")
-        return []
-
-# Function to read channels data
-def read_channels_data():
-    if not os.path.exists(CHANNELS_FILE):
-        return []
-    try:
-        with open(CHANNELS_FILE, "r") as file:
-            return json.load(file)
-    except json.JSONDecodeError:
-        print("Error: Channels data contains invalid JSON format.")
-        return []
-    except Exception as error:
-        print(f"Error reading channels data: {error}")
-        return []
-
-# Function to write subscription data
-def write_subscription_data(data):
-    try:
-        with open(SUBSCRIPTION_FILE, "w") as file:
-            for user in data:
-                file.write(",".join(user) + "\n")
-    except Exception as error:
-        print(f"Error writing subscription data: {error}")
-
-# Function to write channels data
-def write_channels_data(data):
-    try:
-        with open(CHANNELS_FILE, "w") as file:
-            json.dump(data, file, indent=4)
-    except Exception as error:
-        print(f"Error writing channels data: {error}")
+# ---------- Storage (Supabase-backed, with file fallback) ----------
+# All storage now lives in db.py. See SUPABASE_SCHEMA.sql for table defs.
+# Set env vars SUPABASE_URL and SUPABASE_KEY to enable Supabase; otherwise
+# the bot falls back to the original subscription_data.txt / channels_data.json files.
+from db import (
+    read_subscription_data,
+    write_subscription_data,
+    read_channels_data,
+    write_channels_data,
+)
 
 # Admin-only decorator
 def admin_only(func):
@@ -2055,12 +1463,15 @@ async def remove_all_channels(client, message: Message):
     await message.reply_text("✅ **All channels have been removed successfully.**")
 
 # 6. /stop - Stop the bot process
+# Global stop flags per chat — checked inside long-running /moni loop
+STOP_FLAGS = {}
+
 @bot.on_message(filters.command("stop"))
 async def stop_handler(client, message: Message):
     if message.chat.type == "private":
         user_id = str(message.from_user.id)
         subscription_data = read_subscription_data()
-        if not any(user[0] == user_id for user in subscription_data):
+        if user_id != str(ADMIN_ID) and not any(user[0] == user_id for user in subscription_data):
             await message.reply_text("😔 **You are not a premium user.**\nPlease subscribe to get access! 🔒")
             return
     else:
@@ -2069,7 +1480,18 @@ async def stop_handler(client, message: Message):
             await message.reply_text("🚫 **You are not a premium user.**\nSubscribe to unlock all features! ✨")
             return
 
-    await message.reply_text("♦️ **Bot Stopped.** Restarting now...", True)
+    STOP_FLAGS[message.chat.id] = True
+    await message.reply_text(
+        "♦️ **Stop signal sent.** Current task will halt after the running item finishes.\n"
+        "Send /moni again to start a new batch."
+    )
+
+@bot.on_message(filters.command("restart") & filters.private)
+async def restart_handler(client, message: Message):
+    if message.from_user.id != ADMIN_ID:
+        await message.reply_text("❌ Admin only.")
+        return
+    await message.reply_text("♻️ Restarting process...")
     os.execl(sys.executable, sys.executable, *sys.argv)
 
 # 7. /moni - Moni handler for premium users
@@ -2280,11 +1702,9 @@ async def moni_handler(client: Client, m: Message):
                 # --- Robust JSON Response Uploader logic integrated here ---
                 is_direct_url = False
                 
-                # If the URL is a known direct video, document, or audio link, bypass JSON fetching
-                if any(keyword in url.lower() for keyword in [
-                    "youtube.com", "youtu.be", "instagram.com", "drive.google.com", 
-                    "google.com/drive", ".pdf", ".jpg", ".jpeg", ".png", ".html", 
-                    ".ws", ".mp4", ".mkv", ".m3u8", ".mpd", "classplusapp", "visionias", "acecwply"
+                # Bypassing JSON fetching for explicit direct platforms
+                if any(domain in url.lower() for domain in [
+                    "youtube.com", "youtu.be", "instagram.com", "drive.google.com", "google.com/drive"
                 ]):
                     is_direct_url = True
                 
@@ -2298,17 +1718,19 @@ async def moni_handler(client: Client, m: Message):
                         "type": "pdf" if (".pdf" in url.lower()) else "video"
                     })
                 else:
-                    # Potential JSON API: Try fetching JSON payload
+                    # Attempt to fetch as JSON response first (Dynamic check)
+                    is_json_response = False
                     try:
-                        print(f"🔗 Fetching JSON from API URL: {url}")
+                        print(f"🔗 Attempting to fetch JSON from URL: {url}")
                         headers = {
-                            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+                            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
                         }
                         resp = requests.get(url, headers=headers, timeout=15)
                         if resp.status_code == 200:
                             try:
                                 json_data = resp.json()
                                 if isinstance(json_data, dict) and json_data.get("success"):
+                                    is_json_response = True
                                     extracted_links = []
                                     # Parse structure: {"success": true, "data": {"links": [{"url": "...", "title": "...", "type": "video|pdf"}]}}
                                     data = json_data.get("data", {})
@@ -2318,15 +1740,19 @@ async def moni_handler(client: Client, m: Message):
                                             l_type = link.get("type", "").lower()
                                             l_title = link.get("title", "")
                                             l_url = link.get("url")
+                                            l_quality = link.get("quality", "")
                                             if l_url:
                                                 extracted_links.append({
                                                     "title": l_title,
                                                     "url": l_url,
-                                                    "type": l_type
+                                                    "type": l_type,
+                                                    "quality": l_quality
                                                 })
                                     
                                     # Robust matching logic to find correct video and matching PDF for name1 (txt_title)
-                                    matched_links = []
+                                    matched_videos = []
+                                    matched_pdfs = []
+                                    
                                     clean_txt_title = name1.lower().strip()
                                     # Clean common prefixes and suffixes
                                     clean_txt_title = re.sub(r'^\d+[\s\)\.\-\_]+', '', clean_txt_title).strip()
@@ -2341,24 +1767,52 @@ async def moni_handler(client: Client, m: Message):
                                         if (clean_txt_title in json_title_clean or 
                                             json_title_clean in clean_txt_title or
                                             any(word in json_title_clean for word in clean_txt_title.split() if len(word) > 3)):
-                                            matched_links.append(link)
+                                            if link.get('type') == 'video':
+                                                matched_videos.append(link)
+                                            elif link.get('type') == 'pdf':
+                                                matched_pdfs.append(link)
                                     
-                                    # Use matched links if found, otherwise use all extracted links
-                                    final_items = matched_links if matched_links else extracted_links
+                                    # If no matched video or pdf found, fallback to use all links
+                                    if not matched_videos and not matched_pdfs:
+                                        print("⚠️ No direct match found in JSON. Fallback to using all links in JSON.")
+                                        for link in extracted_links:
+                                            if link.get('type') == 'video':
+                                                matched_videos.append(link)
+                                            elif link.get('type') == 'pdf':
+                                                matched_pdfs.append(link)
+                                    
+                                    # Select exactly ONE video based on quality preferences
+                                    final_items = []
+                                    if matched_videos:
+                                        selected_video = None
+                                        preferred_res = raw_text2.strip() # e.g. "720" or "480"
+                                        for vid in matched_videos:
+                                            vid_quality = vid.get("quality", "")
+                                            if preferred_res in vid_quality:
+                                                selected_video = vid
+                                                break
+                                        if not selected_video:
+                                            selected_video = matched_videos[0]
+                                        final_items.append(selected_video)
+                                        
+                                    # Select matching PDF
+                                    if matched_pdfs:
+                                        final_items.extend(matched_pdfs)
+                                        
                                     for item in final_items:
                                         all_download_items.append({
                                             "title": item.get("title", name1),
                                             "url": item.get("url"),
                                             "type": item.get("type", "video")
                                         })
-                                    print(f"✅ Extracted {len(all_download_items)} matching links from JSON API")
+                                    print(f"✅ Extracted {len(all_download_items)} matched links from JSON API")
                             except Exception as json_err:
-                                print(f"⚠️ Failed to parse response as JSON: {json_err}")
+                                print(f"⚠️ Response not in JSON format: {json_err}")
                     except Exception as req_err:
                         print(f"⚠️ API fetch error: {req_err}")
                     
-                    # If JSON extraction was empty or failed, fallback to direct URL download
-                    if not all_download_items:
+                    # If it wasn't a valid JSON response or JSON fetch failed, fallback to direct URL download
+                    if not is_json_response or not all_download_items:
                         print(f"⚠️ JSON extraction empty or failed. Falling back to direct URL download for: {name1}")
                         all_download_items.append({
                             "title": name1,
