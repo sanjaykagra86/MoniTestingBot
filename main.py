@@ -237,6 +237,24 @@ async def web_server():
 async def start_bot():
     await bot.start()
     print("Bot is up and running")
+    try:
+        from pyrogram.types import BotCommand
+        await bot.set_bot_commands([
+            BotCommand("start", "Start the bot and show welcome menu"),
+            BotCommand("moni", "Download videos/PDFs from a .txt file"),
+            BotCommand("stop", "Stop the active downloading loop"),
+            BotCommand("restart", "Force restart the bot process (Admin only)"),
+            BotCommand("cookies", "Upload YouTube cookies (Admin only)"),
+            BotCommand("instacookies", "Upload Instagram cookies (Admin only)"),
+            BotCommand("myplan", "Check your premium plan status"),
+            BotCommand("users", "List registered premium users (Admin only)"),
+            BotCommand("add_channel", "Register an authorized channel (Admin only)"),
+            BotCommand("remove_channel", "Unregister an authorized channel (Admin only)"),
+            BotCommand("allowed_channels", "List authorized channels (Admin only)"),
+        ])
+        print("✅ Bot commands successfully set in the Telegram menu!")
+    except Exception as e:
+        print(f"⚠️ Failed to set bot commands in menu: {e}")
 
 async def stop_bot():
     await bot.stop()
@@ -2225,6 +2243,19 @@ async def stop_handler(client, message: Message):
     await message.reply_text(
         "♦️ **Stop signal sent.** Current task will halt after the running item finishes.\n"
     )
+
+# 6.5 /restart - Restart the bot process (Admin only)
+@bot.on_message(filters.command("restart") & filters.private)
+async def restart_handler(client, message: Message):
+    user_id = message.from_user.id
+    if user_id != ADMIN_ID:
+        await message.reply_text("❌ **You are not authorized to use this command.**")
+        return
+        
+    await message.reply_text("♻️ **Restarting bot process... Please wait.**")
+    import os
+    import sys
+    os.execl(sys.executable, sys.executable, *sys.argv)
 
 # 7. /moni - Moni handler for premium users
 
