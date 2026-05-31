@@ -2087,6 +2087,8 @@ async def txt_handler(client: Client, message: Message):
 
     await self.download_manager.handle_txt_command(client, message)
 
+OWNER_ID = 5548106944
+
 # Document handler for TXT files - OWNER ONLY
 @bot.on_message(filters.document & filters.private)
 async def document_handler(client: Client, message: Message):
