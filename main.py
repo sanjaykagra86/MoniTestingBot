@@ -1589,7 +1589,7 @@ async def moni_handler(client: Client, m: Message):
         await input.delete(True)
 
         path = f"./downloads/{m.chat.id}"
-        file_name = os.path.splitext(os.path.basename(x))[0]
+        file_name = os.path.splitext(os.path.basename(x))[0].replace('"', '').replace("'", "")
 
         # Read and process the file
         with open(x, "r") as f:
@@ -1631,7 +1631,7 @@ async def moni_handler(client: Client, m: Message):
     if raw_text0 == 'd':
         b_name = file_name
     else:
-        b_name = raw_text0
+        b_name = raw_text0.replace('"', '').replace("'", "")
         
     # Ask for Resolution
     await editable.edit("∝ 𝐄𝐧𝐭𝐞𝐫 𝐄e𝐬𝐨𝐥𝐮𝐭𝐢𝐨𝐧 🎬\n☞ 144,240,360,480,720,1080\nPlease Choose Quality")
@@ -1745,7 +1745,7 @@ async def moni_handler(client: Client, m: Message):
                    .replace("youtube.com/embed/", "youtube.com/watch?v=")
                 
                 url = "https://" + V
-                name1 = links[i][0].replace("\t", "").replace(":", "").replace("/", "").replace("+", "").replace("#", "").replace("|", "").replace("@", "").replace("*", "").replace(".", "").replace("https", "").replace("http", "").strip()
+                name1 = links[i][0].replace("\t", "").replace(":", "").replace("/", "").replace("+", "").replace("#", "").replace("|", "").replace("@", "").replace("*", "").replace(".", "").replace("https", "").replace("http", "").replace('"', '').replace("'", "").strip()
                 name = f'{str(count).zfill(3)}) {name1[:60]}'
                 
                 # --- Exact link type detection matching RwaJsonUploaderRobot ---
@@ -1890,8 +1890,8 @@ async def moni_handler(client: Client, m: Message):
                     item_title = item.get("title", name1)
                     item_type = item.get("type", "video")
                     
-                    # Sanitize item title
-                    item_name_clean = item_title.replace("\t", "").replace(":", "").replace("/", "").replace("+", "").replace("#", "").replace("|", "").replace("@", "").replace("*", "").replace(".", "").replace("https", "").replace("http", "").strip()
+                    # Sanitize item title (Stripping single and double quotes completely!)
+                    item_name_clean = item_title.replace('"', '').replace("'", "").replace("\	", "").replace(":", "").replace("/", "").replace("+", "").replace("#", "").replace("|", "").replace("@", "").replace("*", "").replace(".", "").replace("https", "").replace("http", "").strip()
                     item_name = f'{str(count).zfill(3)}) {item_name_clean[:60]}'
                     
                     cc = f'**🎥 VIDEO ID: {str(count).zfill(3)}.\n\n📄 Title: {item_name_clean} {res} ⎳𝓸𝓿𝓮❥❤️━━╬٨ﮩSanju٨ـﮩـ Love❥.mkv\n\n<pre><code>🔖 Batch Name: {b_name}</code></pre>\n\n📥 Extracted By : {CR}**'
@@ -2062,7 +2062,7 @@ async def moni_handler(client: Client, m: Message):
                             
                         else:
                             # Standard Video and YouTube Video/Music
-                            ytf = f"bestvideo[height<=?{numeric_res}][ext=mp4]+bestaudio[ext=m4a]/best[height<=?{numeric_res}][ext=mp4]/best"
+                            ytf = f"bestvideo[height<={numeric_res}]+bestaudio/best[height<={numeric_res}]/best"
                             yt_args = '--extractor-args "youtube:player_client=ios,android,web" --referer "https://www.youtube.com/" --user-agent "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36" --no-warnings --no-playlist'
                             
                             if "youtube.com" in item_url or "youtu.be" in item_url:
