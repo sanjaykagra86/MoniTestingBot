@@ -1601,7 +1601,7 @@ async def moni_handler(client: Client, m: Message):
         print(f"Found {len(links)} links")
 
     except Exception as e:
-        await m.reply_text("∝ 𝐈𝐧𝐯𝐚𝐥𝐢𝐝 𝐟𝐢𝐥𝐞 𝐢𝐧𝐩𝐮𝐭.")
+        await m.reply_text("∝ 𝐈𝐧𝐯𝐚λ𝐢𝐝 𝐟𝐢𝐥𝐞 𝐢𝐧𝐩𝐮𝐭.")
         if 'x' in locals() and os.path.exists(x):
             os.remove(x)
         return
@@ -1625,7 +1625,7 @@ async def moni_handler(client: Client, m: Message):
         b_name = raw_text0
         
     # Ask for Resolution
-    await editable.edit("∝ 𝐄𝐧𝐭𝐞𝐫 𝐄𝐞𝐬𝐨𝐥𝐮𝐭𝐢𝐨𝐧 🎬\n☞ 144,240,360,480,720,1080\nPlease Choose Quality")
+    await editable.edit("∝ 𝐄𝐧𝐭𝐞𝐫 𝐄e𝐬𝐨𝐥𝐮𝐭𝐢𝐨𝐧 🎬\n☞ 144,240,360,480,720,1080\nPlease Choose Quality")
     input2: Message = await bot.listen(editable.chat.id)
     raw_text2 = input2.text
     await input2.delete(True)
@@ -1732,6 +1732,11 @@ async def moni_handler(client: Client, m: Message):
                 name1 = links[i][0].replace("\t", "").replace(":", "").replace("/", "").replace("+", "").replace("#", "").replace("|", "").replace("@", "").replace("*", "").replace(".", "").replace("https", "").replace("http", "").strip()
                 name = f'{str(count).zfill(3)}) {name1[:60]}'
                 
+                # --- Robust Expected Type Detection ---
+                # Decide if the .txt line expects a PDF or a Video
+                is_pdf_line = any(kw in name1.lower() for kw in ["pdf", "notes", "material", "book", "slide", "ppt", "pdf-1", "pdf-2"]) or ".pdf" in url.lower()
+                expected_type = "pdf" if is_pdf_line else "video"
+                
                 # --- Robust JSON Response Uploader logic integrated here ---
                 is_direct_url = False
                 
@@ -1748,7 +1753,7 @@ async def moni_handler(client: Client, m: Message):
                     all_download_items.append({
                         "title": name1,
                         "url": url,
-                        "type": "pdf" if (".pdf" in url.lower()) else "video"
+                        "type": expected_type
                     })
                 else:
                     # Attempt to fetch as JSON response first (Dynamic check)
@@ -1782,82 +1787,68 @@ async def moni_handler(client: Client, m: Message):
                                                     "quality": l_quality
                                                 })
                                     
-                                    # Robust matching logic to find correct video and matching PDF for name1 (txt_title)
-                                    matched_videos = []
-                                    matched_pdfs = []
-                                    
+                                    # Robust matching logic filtering by expected_type
+                                    matched_items = []
                                     clean_txt_title = name1.lower().strip()
-                                    # Clean common prefixes and suffixes
                                     clean_txt_title = re.sub(r'^\d+[\s\)\.\-\_]+', '', clean_txt_title).strip()
                                     clean_txt_title = re.sub(r'\b\d{3,4}p\b', '', clean_txt_title).strip()
                                     
                                     for link in extracted_links:
-                                        json_title = link.get('title', '').lower().strip()
-                                        json_title_clean = re.sub(r'^\d+[\s\)\.\-\_]+', '', json_title).strip()
-                                        json_title_clean = re.sub(r'\b\d{3,4}p\b', '', json_title_clean).strip()
-                                        
-                                        # Strict Substring Match
-                                        if (clean_txt_title in json_title_clean or json_title_clean in clean_txt_title):
-                                            if link.get('type') == 'video':
-                                                matched_videos.append(link)
-                                            elif link.get('type') == 'pdf':
-                                                matched_pdfs.append(link)
-                                    
-                                    # If strict match fails, try significant word matching (ignoring common course words)
-                                    if not matched_videos and not matched_pdfs:
-                                        ignore_words = {'class', 'lecture', 'video', 'pdf', 'chapter', 'notes', 'part', 'topic', 'subject', 'rozgar', 'with', 'ankit', 'and', 'the', 'for', 'of', 'in', 'to', 'by'}
-                                        txt_words = [w for w in clean_txt_title.split() if len(w) > 2 and w not in ignore_words]
-                                        
-                                        for link in extracted_links:
+                                        if link.get("type") == expected_type:
                                             json_title = link.get('title', '').lower().strip()
                                             json_title_clean = re.sub(r'^\d+[\s\)\.\-\_]+', '', json_title).strip()
                                             json_title_clean = re.sub(r'\b\d{3,4}p\b', '', json_title_clean).strip()
-                                            json_title_words = json_title_clean.split()
                                             
-                                            # Check significant words match
-                                            matching_words_count = sum(1 for w in txt_words if w in json_title_words)
-                                            if len(txt_words) > 1 and matching_words_count >= 2:
-                                                if link.get('type') == 'video':
-                                                    matched_videos.append(link)
-                                                elif link.get('type') == 'pdf':
-                                                    matched_pdfs.append(link)
-                                            elif len(txt_words) == 1 and matching_words_count == 1:
-                                                if link.get('type') == 'video':
-                                                    matched_videos.append(link)
-                                                elif link.get('type') == 'pdf':
-                                                    matched_pdfs.append(link)
+                                            # Strict Substring Match
+                                            if (clean_txt_title in json_title_clean or json_title_clean in clean_txt_title):
+                                                matched_items.append(link)
+                                    
+                                    # Significant word matching if strict fails
+                                    if not matched_items:
+                                        ignore_words = {'class', 'lecture', 'video', 'pdf', 'chapter', 'notes', 'part', 'topic', 'subject', 'rozgar', 'with', 'ankit', 'and', 'the', 'for', 'of', 'in', 'to', 'by'}
+                                        txt_words = [w for w in clean_txt_title.split() if len(w) > 2 and w not in ignore_words]
+                                        if txt_words:
+                                            for link in extracted_links:
+                                                if link.get("type") == expected_type:
+                                                    json_title = link.get('title', '').lower().strip()
+                                                    json_title_clean = re.sub(r'^\d+[\s\)\.\-\_]+', '', json_title).strip()
+                                                    json_title_clean = re.sub(r'\b\d{3,4}p\b', '', json_title_clean).strip()
+                                                    json_title_words = json_title_clean.split()
                                                     
-                                    # Fallback if no match found: ONLY pick the first video from the JSON, NOT everything!
-                                    if not matched_videos and not matched_pdfs:
-                                        print("⚠️ No direct match found in JSON. Fallback to using first video from JSON.")
+                                                    matching_words_count = sum(1 for w in txt_words if w in json_title_words)
+                                                    if len(txt_words) > 1 and matching_words_count >= 2:
+                                                        matched_items.append(link)
+                                                    elif len(txt_words) == 1 and matching_words_count == 1:
+                                                        matched_items.append(link)
+                                                        
+                                    # Fallback: if still no match, pick the first item of expected_type in the JSON response
+                                    if not matched_items:
                                         for link in extracted_links:
-                                            if link.get('type') == 'video':
-                                                matched_videos.append(link)
+                                            if link.get("type") == expected_type:
+                                                matched_items.append(link)
                                                 break
                                     
-                                    # Select matched video and matching PDF for this class (FIXED: both download)
+                                    # Compile final items
                                     final_items = []
-                                    if matched_videos:
+                                    if expected_type == "video" and matched_items:
                                         selected_video = None
                                         preferred_res = raw_text2.strip() # e.g. "720" or "480"
-                                        for vid in matched_videos:
+                                        for vid in matched_items:
                                             vid_quality = vid.get("quality", "")
                                             if preferred_res in vid_quality:
                                                 selected_video = vid
                                                 break
                                         if not selected_video:
-                                            selected_video = matched_videos[0]
+                                            selected_video = matched_items[0]
                                         final_items.append(selected_video)
-                                        
-                                    if matched_pdfs:
-                                        # Match exactly 1 PDF that matches the title
-                                        final_items.append(matched_pdfs[0])
+                                    elif matched_items:
+                                        final_items.append(matched_items[0])
                                         
                                     for item in final_items:
                                         all_download_items.append({
                                             "title": item.get("title", name1),
                                             "url": item.get("url"),
-                                            "type": item.get("type", "video")
+                                            "type": expected_type
                                         })
                                     print(f"✅ Extracted {len(all_download_items)} matched links from JSON API")
                             except Exception as json_err:
@@ -1871,7 +1862,7 @@ async def moni_handler(client: Client, m: Message):
                         all_download_items.append({
                             "title": name1,
                             "url": url,
-                            "type": "pdf" if (".pdf" in url.lower()) else "video"
+                            "type": expected_type
                         })
                 
                 # Process each item
