@@ -1905,7 +1905,8 @@ async def moni_handler(client: Client, m: Message):
                     if "drive" in item_url:
                         try:
                             ka = await helper.download(item_url, item_name)
-                            copy = await bot.send_document(chat_id=m.chat.id, document=ka, caption=cc1)
+                            pdf_thumb = thumb if (thumb and thumb != "no" and os.path.exists(thumb)) else None
+                            copy = await bot.send_document(chat_id=m.chat.id, document=ka, caption=cc1, thumb=pdf_thumb)
                             count += 1
                             os.remove(ka)
                             await asyncio.sleep(1)
@@ -1927,7 +1928,8 @@ async def moni_handler(client: Client, m: Message):
                                     file.write(response.content)
                                 
                                 await asyncio.sleep(2)
-                                copy = await bot.send_document(chat_id=m.chat.id, document=pdf_file_path, caption=cc1)
+                                pdf_thumb = thumb if (thumb and thumb != "no" and os.path.exists(thumb)) else None
+                                copy = await bot.send_document(chat_id=m.chat.id, document=pdf_file_path, caption=cc1, thumb=pdf_thumb)
                                 count += 1
                                 os.remove(pdf_file_path)
                             else:
@@ -1959,7 +1961,8 @@ async def moni_handler(client: Client, m: Message):
                                 clean_text = ' '.join(soup.get_text().split())
                                 
                                 await asyncio.sleep(2)
-                                copy = await bot.send_document(chat_id=m.chat.id, document=file_path, caption=cc2)
+                                pdf_thumb = thumb if (thumb and thumb != "no" and os.path.exists(thumb)) else None
+                                copy = await bot.send_document(chat_id=m.chat.id, document=file_path, caption=cc2, thumb=pdf_thumb)
                                 count += 1
                             else:
                                 await m.reply_text(f"Failed to download HTML file: {response.status_code} {response.reason}")
