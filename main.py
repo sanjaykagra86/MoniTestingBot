@@ -9,7 +9,6 @@ import requests
 import subprocess
 import urllib.parse
 import yt_dlp
-import cloudscraper
 import datetime
 import ffmpeg
 import logging 
@@ -146,19 +145,16 @@ async def download_google_drive(url, name):
 
 async def download_pdf_file(url, file_path):
     """
-    Downloads a PDF file safely using cloudscraper with space sanitization and robust headers.
+    Downloads a PDF file safely using requests with space sanitization and robust headers.
     """
     import os
-    import cloudscraper
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-        "Accept": "*/*"
+        "Accept": "application/pdf,*/*"
     }
     try:
-        # Sanitization: Escape spaces in URL
         url_escaped = url.replace(" ", "%20")
-        scraper = cloudscraper.create_scraper()
-        response = scraper.get(url_escaped, headers=headers, timeout=45)
+        response = requests.get(url_escaped, headers=headers, timeout=45, allow_redirects=True)
         if response.status_code == 200:
             with open(file_path, 'wb') as file:
                 file.write(response.content)
@@ -2525,6 +2521,10 @@ async def moni_handler(client: Client, m: Message):
                 
                 # --- Exact link type detection matching RwaJsonUploaderRobot ---
                 link_type = detect_link_type_from_txt(url)
+                # IMPORTANT: JSON parser below filters links using expected_type.
+                # Without this assignment, extractor URLs were hitting NameError before JSON parsing
+                # and the outer handler reported the original direct generator link as interrupted.
+                expected_type = link_type if link_type in ("video", "pdf", "html", "image") else "video"
                 
                 # --- CAPTION TEMPLATES ---
                 cc = f'**🎥 VIDEO ID: {str(count).zfill(3)}.\n\n📄 Title: {name1} {res} ⎳𝓸𝓿𝓮❥❤️━━╬٨ﮩSanju٨ـﮩـ Love❥.mkv\n\n<pre><code>🔖 Batch Name: {b_name}</code></pre>\n\n📥 Extracted By : {CR}**'
@@ -2563,8 +2563,8 @@ async def moni_handler(client: Client, m: Message):
                     try:
                         await asyncio.sleep(2)
                         url_escaped = url.replace(" ", "%20")
-                        scraper = cloudscraper.create_scraper()
-                        response = scraper.get(url_escaped)
+                        headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36", "Accept": "application/pdf,*/*"}
+                        response = requests.get(url_escaped, headers=headers, timeout=45, allow_redirects=True)
                         
                         if response.status_code == 200:
                             pdf_file_path = f'{name}.pdf'
@@ -2590,8 +2590,8 @@ async def moni_handler(client: Client, m: Message):
                     try:
                         await asyncio.sleep(2)
                         url_escaped = url.replace(" ", "%20")
-                        scraper = cloudscraper.create_scraper()
-                        response = scraper.get(url_escaped)
+                        headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36", "Accept": "text/html,application/xhtml+xml,*/*"}
+                        response = requests.get(url_escaped, headers=headers, timeout=45, allow_redirects=True)
                         response.encoding = 'utf-8'
                         
                         if response.status_code == 200:
@@ -2622,8 +2622,8 @@ async def moni_handler(client: Client, m: Message):
                     try:
                         await asyncio.sleep(2)
                         url_escaped = url.replace(" ", "%20")
-                        scraper = cloudscraper.create_scraper()
-                        response = scraper.get(url_escaped)
+                        headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36", "Accept": "image/avif,image/webp,image/apng,image/*,*/*"}
+                        response = requests.get(url_escaped, headers=headers, timeout=45, allow_redirects=True)
                         
                         if response.status_code == 200:
                             image_file_path = f'{name}.jpg'
@@ -2757,25 +2757,32 @@ async def moni_handler(client: Client, m: Message):
                                             final_items.append(matched_items[0])
                                             
                                         for item in final_items:
-                                            all_download_items.append({
-                                                "title": item.get("title", name1),
-                                                "url": item.get("url"),
-                                                "type": expected_type
-                                            })
+                                            item_url_value = item.get("url")
+                                            # Skip empty/not-available JSON entries; never fall back to the generator URL
+                                            # after a valid JSON response just because one PDF slot is empty.
+                                            if item_url_value:
+                                                all_download_items.append({
+                                                    "title": item.get("title", name1),
+                                                    "url": item_url_value,
+                                                    "type": item.get("type") or expected_type
+                                                })
                                         print(f"✅ Extracted {len(all_download_items)} matched links from JSON API")
                                 except Exception as json_err:
                                     print(f"⚠️ Response not in JSON format: {json_err}")
                         except Exception as req_err:
                             print(f"⚠️ API fetch error: {req_err}")
                         
-                        # Fallback to direct video URL download if API returned empty
-                        if not is_json_response or not all_download_items:
-                            print(f"⚠️ JSON extraction empty or failed. Falling back to direct URL download for: {name1}")
+                        # Fallback to direct URL only when response was NOT valid JSON.
+                        # If JSON was valid but no usable item exists, do not pass the generator link to downloader.
+                        if not is_json_response:
+                            print(f"⚠️ JSON extraction failed. Falling back to direct URL download for: {name1}")
                             all_download_items.append({
                                 "title": name1,
                                 "url": url,
                                 "type": expected_type
                             })
+                        elif not all_download_items:
+                            print(f"⚠️ JSON parsed but no available {expected_type} link found for: {name1}")
                     
                     # Process each item
                     for item in all_download_items:
@@ -2788,13 +2795,37 @@ async def moni_handler(client: Client, m: Message):
                         item_type = item.get("type", "video")
                         
                         # Sanitize item title (Stripping single and double quotes completely!)
-                        item_name_clean = item_title.replace('"', '').replace("'", "").replace("\	", "").replace(":", "").replace("/", "").replace("+", "").replace("#", "").replace("|", "").replace("@", "").replace("*", "").replace(".", "").replace("https", "").replace("http", "").strip()
+                        item_name_clean = item_title.replace('"', '').replace("'", "").replace("\t", "").replace(":", "").replace("/", "").replace("+", "").replace("#", "").replace("|", "").replace("@", "").replace("*", "").replace(".", "").replace("https", "").replace("http", "").strip()
                         item_name = f'{str(count).zfill(3)}) {item_name_clean[:60]}'
                         
                         # --- Rebuild Video Caption ---
                         cc = f'**🎥 VIDEO ID: {str(count).zfill(3)}.\n\n📄 Title: {item_name_clean} {res} ⎳𝓸𝓿𝓮❥❤️━━╬٨ﮩSanju٨ـﮩـ Love❥.mkv\n\n<pre><code>🔖 Batch Name: {b_name}</code></pre>\n\n📥 Extracted By : {CR}**'
                         
                         print(f"📥 Downloading item: {item_name} ({item_type}) from: {item_url}")
+
+                        # JSON/extractor APIs can return PDFs along with videos. Handle documents here
+                        # before the video yt-dlp flow, otherwise PDF links are wrongly treated as videos.
+                        if item_type == "pdf" or ".pdf" in item_url.lower() or "/pdf?" in item_url.lower():
+                            try:
+                                pdf_file_path = f'{item_name}.pdf'
+                                ok = await download_pdf_file(item_url, pdf_file_path)
+                                if ok and os.path.exists(pdf_file_path):
+                                    pdf_thumb = thumb if (thumb and thumb != "no" and os.path.exists(thumb)) else None
+                                    await bot.send_document(chat_id=m.chat.id, document=pdf_file_path, caption=cc1, thumb=pdf_thumb)
+                                else:
+                                    await m.reply_text(f"❌ **Failed to download PDF:** {item_name}")
+                            except FloodWait as e:
+                                await m.reply_text(str(e))
+                                await asyncio.sleep(2)
+                            except Exception as e:
+                                await m.reply_text(f"Error downloading PDF: {e}")
+                            finally:
+                                if 'pdf_file_path' in locals() and os.path.exists(pdf_file_path):
+                                    try: os.remove(pdf_file_path)
+                                    except: pass
+                            await asyncio.sleep(2)
+                            count += 1
+                            continue
                         
                         # Fetch dynamic cookies from Supabase/local file
                         cookies_file = get_cookies_file_path("youtube.com")
