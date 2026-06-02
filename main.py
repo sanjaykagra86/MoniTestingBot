@@ -2705,7 +2705,30 @@ async def moni_handler(client: Client, m: Message):
                                         clean_txt_title = name1.lower().strip()
                                         clean_txt_title = re.sub(r'^\d+[\s\)\.\-\_]+', '', clean_txt_title).strip()
                                         clean_txt_title = re.sub(r'\b\d{3,4}p\b', '', clean_txt_title).strip()
-                                        
+
+                                        # --- PDF index hint from the source URL (e.g. &pdf=1, &pdf=2) ---
+                                        # Many TXT link generators expose multiple PDFs per lecture and
+                                        # use a `pdf=N` query parameter to pick which one. Detect it so
+                                        # PDF 1 / PDF 2 / PDF N never collapse to the same first entry.
+                                        pdf_index_hint = None
+                                        if expected_type == "pdf":
+                                            try:
+                                                from urllib.parse import urlparse, parse_qs
+                                                qs = parse_qs(urlparse(url).query)
+                                                pdf_q = qs.get("pdf", [None])[0]
+                                                if pdf_q and str(pdf_q).isdigit():
+                                                    pdf_index_hint = int(pdf_q)
+                                            except Exception:
+                                                pdf_index_hint = None
+                                            # Also detect a trailing "PDF N" / "PDF-N" suffix in the TXT title
+                                            if pdf_index_hint is None:
+                                                m_pdf = re.search(r'pdf[\s\-_]*?(\d+)\s*$', clean_txt_title, flags=re.IGNORECASE)
+                                                if m_pdf:
+                                                    try:
+                                                        pdf_index_hint = int(m_pdf.group(1))
+                                                    except Exception:
+                                                        pdf_index_hint = None
+
                                         for link in extracted_links:
                                             if link.get("type") == expected_type:
                                                 json_title = link.get('title', '').lower().strip()
@@ -2733,15 +2756,16 @@ async def moni_handler(client: Client, m: Message):
                                                             matched_items.append(link)
                                                         elif len(txt_words) == 1 and matching_words_count == 1:
                                                             matched_items.append(link)
-                                                            
-                                        # Fallback: if still no match, pick the first video
+
+                                        # Fallback: if still no match, take ALL items of expected type
+                                        # (do NOT break at first — for PDFs we need the full ordered list
+                                        # so the pdf=N hint can pick the correct one).
                                         if not matched_items:
                                             for link in extracted_links:
                                                 if link.get("type") == expected_type:
                                                     matched_items.append(link)
-                                                    break
-                                        
-                                        # Compile final items (video picks by quality, others take first)
+
+                                        # Compile final items (video picks by quality, PDF picks by index hint, others take first)
                                         final_items = []
                                         if expected_type == "video" and matched_items:
                                             selected_video = None
@@ -2753,6 +2777,22 @@ async def moni_handler(client: Client, m: Message):
                                             if not selected_video:
                                                 selected_video = matched_items[0]
                                             final_items.append(selected_video)
+                                        elif expected_type == "pdf" and matched_items:
+                                            # Build the ordered list of all PDF entries from JSON
+                                            # (preserves API order, which the `pdf=N` parameter refers to).
+                                            all_pdf_entries = [l for l in extracted_links if l.get("type") == "pdf"]
+                                            selected_pdf = None
+                                            if pdf_index_hint and all_pdf_entries:
+                                                idx = pdf_index_hint - 1  # 1-based -> 0-based
+                                                if 0 <= idx < len(all_pdf_entries):
+                                                    selected_pdf = all_pdf_entries[idx]
+                                            # If the title-matched set has exactly one item and no hint, use it.
+                                            if selected_pdf is None and not pdf_index_hint and len(matched_items) == 1:
+                                                selected_pdf = matched_items[0]
+                                            # Last resort: first matched item.
+                                            if selected_pdf is None:
+                                                selected_pdf = matched_items[0]
+                                            final_items.append(selected_pdf)
                                         elif matched_items:
                                             final_items.append(matched_items[0])
                                             
