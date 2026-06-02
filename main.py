@@ -494,7 +494,16 @@ async def txt_to_html_command(client: bot, message: Message):
     # Check if user is a premium user
     if not any(user[0] == user_id for user in subscription_data):
         await message.reply_text(
-            "🚫 **You are not a premium user.**\n\n"           
+            "╭━━━〔 🔒 ᴘʀᴇᴍɪᴜᴍ ᴏɴʟʏ 〕━━━╮\n"
+            "┃\n"
+            "┃ 💎 **This feature is for Premium members.**\n"
+            "┃\n"
+            "┃ ✨ Unlock unlimited downloads, faster\n"
+            "┃    processing & exclusive tools.\n"
+            "┃\n"
+            "┃ 👑 Contact the **bot owner** to upgrade.\n"
+            "┃ 📋 Use /myplan to view your plan.\n"
+            "╰━━━━━━━━━━━━━━━━━━━━━━╯"
         )
         return
 
@@ -678,7 +687,16 @@ async def add_channel(client, message: Message):
     # Check if user is a premium user
     if not any(user[0] == user_id for user in subscription_data):
         await message.reply_text(
-            "🚫 **You are not a premium user.**\n\n"           
+            "╭━━━〔 🔒 ᴘʀᴇᴍɪᴜᴍ ᴏɴʟʏ 〕━━━╮\n"
+            "┃\n"
+            "┃ 💎 **This feature is for Premium members.**\n"
+            "┃\n"
+            "┃ ✨ Unlock unlimited downloads, faster\n"
+            "┃    processing & exclusive tools.\n"
+            "┃\n"
+            "┃ 👑 Contact the **bot owner** to upgrade.\n"
+            "┃ 📋 Use /myplan to view your plan.\n"
+            "╰━━━━━━━━━━━━━━━━━━━━━━╯"
         )
         return
 
@@ -877,8 +895,16 @@ async def json_to_txt(client, message: Message):
 
     if not any(user[0] == user_id for user in subscription_data):
         await message.reply_text(
-            "🚫 **You are not a premium user.**\n\n"
-            "🔑 Please contact the admin for subscription details."
+            "╭━━━〔 🔒 ᴘʀᴇᴍɪᴜᴍ ᴏɴʟʏ 〕━━━╮\n"
+            "┃\n"
+            "┃ 💎 **This feature is for Premium members.**\n"
+            "┃\n"
+            "┃ ✨ Unlock unlimited downloads, faster\n"
+            "┃    processing & exclusive tools.\n"
+            "┃\n"
+            "┃ 👑 Contact the **bot owner** to upgrade.\n"
+            "┃ 📋 Use /myplan to view your plan.\n"
+            "╰━━━━━━━━━━━━━━━━━━━━━━╯"
         )
         return
 
@@ -981,7 +1007,16 @@ async def text_to_txt(client, message: Message):
     # Check if the user is a premium user
     if not any(user[0] == user_id for user in subscription_data):
         await message.reply_text(
-            "🚫 **You are not a premium user.**\n\n"           
+            "╭━━━〔 🔒 ᴘʀᴇᴍɪᴜᴍ ᴏɴʟʏ 〕━━━╮\n"
+            "┃\n"
+            "┃ 💎 **This feature is for Premium members.**\n"
+            "┃\n"
+            "┃ ✨ Unlock unlimited downloads, faster\n"
+            "┃    processing & exclusive tools.\n"
+            "┃\n"
+            "┃ 👑 Contact the **bot owner** to upgrade.\n"
+            "┃ 📋 Use /myplan to view your plan.\n"
+            "╰━━━━━━━━━━━━━━━━━━━━━━╯"
         )
         return
 
@@ -1062,7 +1097,16 @@ async def edit_txt(client, message: Message):
     # Check if the user is a premium user
     if not any(user[0] == user_id for user in subscription_data):
         await message.reply_text(
-            "🚫 **You are not a premium user.**\n\n"            
+            "╭━━━〔 🔒 ᴘʀᴇᴍɪᴜᴍ ᴏɴʟʏ 〕━━━╮\n"
+            "┃\n"
+            "┃ 💎 **This feature is for Premium members.**\n"
+            "┃\n"
+            "┃ ✨ Unlock unlimited downloads, faster\n"
+            "┃    processing & exclusive tools.\n"
+            "┃\n"
+            "┃ 👑 Contact the **bot owner** to upgrade.\n"
+            "┃ 📋 Use /myplan to view your plan.\n"
+            "╰━━━━━━━━━━━━━━━━━━━━━━╯"
         )
         return
 
@@ -1250,7 +1294,16 @@ async def ytplaylist_to_txt(client: Client, message: Message):
     # Verify premium user
     if not any(user[0] == user_id for user in subscription_data):
         await message.reply_text(
-            "🚫 **You are not a premium user.**\n\n"           
+            "╭━━━〔 🔒 ᴘʀᴇᴍɪᴜᴍ ᴏɴʟʏ 〕━━━╮\n"
+            "┃\n"
+            "┃ 💎 **This feature is for Premium members.**\n"
+            "┃\n"
+            "┃ ✨ Unlock unlimited downloads, faster\n"
+            "┃    processing & exclusive tools.\n"
+            "┃\n"
+            "┃ 👑 Contact the **bot owner** to upgrade.\n"
+            "┃ 📋 Use /myplan to view your plan.\n"
+            "╰━━━━━━━━━━━━━━━━━━━━━━╯"
         )
         return
 
@@ -1426,7 +1479,16 @@ async def tcut_handler(client: Client, m: Message):
     # Check if user is a premium user
     if not any(user[0] == user_id for user in subscription_data):
         await subscription_msg.edit_text(
-            "🚫 **You are not a premium user.**\n\n"            
+            "╭━━━〔 🔒 ᴘʀᴇᴍɪᴜᴍ ᴏɴʟʏ 〕━━━╮\n"
+            "┃\n"
+            "┃ 💎 **This feature is for Premium members.**\n"
+            "┃\n"
+            "┃ ✨ Unlock unlimited downloads, faster\n"
+            "┃    processing & exclusive tools.\n"
+            "┃\n"
+            "┃ 👑 Contact the **bot owner** to upgrade.\n"
+            "┃ 📋 Use /myplan to view your plan.\n"
+            "╰━━━━━━━━━━━━━━━━━━━━━━╯"
         )
         return
 
@@ -1647,9 +1709,16 @@ async def process_audio_notes(client, message):
 
     if not check_subscription(user_id):
         await message.reply_text(
-            "🚫 Access Denied!\n\n"
-            "🔑 Oops! It seems you're not a premium user. To unlock this feature, please contact the admin.\n\n"
-            "✨ Upgrade Now for premium benefits!"
+            "╭━━━〔 🔒 ᴘʀᴇᴍɪᴜᴍ ᴏɴʟʏ 〕━━━╮\n\n"
+            "┃\n\n"
+            "┃ 💎 **This feature is for Premium members.**\n\n"
+            "┃\n\n"
+            "┃ ✨ Unlock unlimited downloads, faster\n\n"
+            "┃    processing & exclusive tools.\n\n"
+            "┃\n\n"
+            "┃ 👑 Contact the **bot owner** to upgrade.\n\n"
+            "┃ 📋 Use /myplan to view your plan.\n\n"
+            "╰━━━━━━━━━━━━━━━━━━━━━━╯"
         )
         return
 
@@ -1715,9 +1784,16 @@ async def process_frames_notes(client, message):
 
     if not check_subscription(user_id):
         await message.reply_text(
-            "🚫 Oops! Access Restricted.\n\n"
-            "🔑 You're not a premium user yet! To get exclusive access to Frames Notes, contact the admin.\n\n"
-            "✨ Become a Premium Member Now for instant access!"
+            "╭━━━〔 🔒 ᴘʀᴇᴍɪᴜᴍ ᴏɴʟʏ 〕━━━╮\n\n"
+            "┃\n\n"
+            "┃ 💎 **This feature is for Premium members.**\n\n"
+            "┃\n\n"
+            "┃ ✨ Unlock unlimited downloads, faster\n\n"
+            "┃    processing & exclusive tools.\n\n"
+            "┃\n\n"
+            "┃ 👑 Contact the **bot owner** to upgrade.\n\n"
+            "┃ 📋 Use /myplan to view your plan.\n\n"
+            "╰━━━━━━━━━━━━━━━━━━━━━━╯"
         )
         return
 
@@ -1979,9 +2055,16 @@ async def instacookies_handler(client: Client, m: Message):
 ADMIN_ID = OWNER_ID
 
 NOT_PREMIUM_MSG = (
-    "🚫 **You are not a premium user.**\n\n"
-    "🔑 Contact the bot owner to buy a premium plan.\n"
-    "💎 Once upgraded, use /myplan to check your subscription details."
+    "╭━━━〔 🔒 ᴘʀᴇᴍɪᴜᴍ ᴏɴʟʏ 〕━━━╮\n\n"
+    "┃\n\n"
+    "┃ 💎 **This feature is for Premium members.**\n\n"
+    "┃\n\n"
+    "┃ ✨ Unlock unlimited downloads, faster\n\n"
+    "┃    processing & exclusive tools.\n\n"
+    "┃\n\n"
+    "┃ 👑 Contact the **bot owner** to upgrade.\n\n"
+    "┃ 📋 Use /myplan to view your plan.\n\n"
+    "╰━━━━━━━━━━━━━━━━━━━━━━╯"
 )
 
 
@@ -2115,7 +2198,7 @@ async def remove_user_cmd(client, message: Message):
         else:
             await message.reply_text("⚠️ Failed. Check Supabase env vars & logs.")
     except ValueError:
-        await message.reply_text("❌ **Invalid format.**\nUse: `/removeuser <user_id>`")
+        await message.reply_text("❌ **Wrong format.**\n\n📝 Use: `/removeuser user_id`\n💡 Example: `/removeuser 123456789`")
 
 
 @bot.on_message(filters.command("myplan") & filters.private)
@@ -2166,7 +2249,7 @@ async def add_admin_cmd(client, message: Message):
         else:
             await message.reply_text("⚠️ Failed. Check Supabase env vars & logs.")
     except ValueError:
-        await message.reply_text("❌ **Use:** `/add_admin <user_id>`")
+        await message.reply_text("❌ **Wrong format.**\n\n📝 Use: `/add_admin user_id`\n💡 Example: `/add_admin 123456789`")
 
 
 @bot.on_message(filters.command("remove_admin") & filters.private)
@@ -2185,7 +2268,7 @@ async def remove_admin_cmd(client, message: Message):
         else:
             await message.reply_text("⚠️ Failed. Check Supabase env vars & logs.")
     except ValueError:
-        await message.reply_text("❌ **Use:** `/remove_admin <user_id>`")
+        await message.reply_text("❌ **Wrong format.**\n\n📝 Use: `/remove_admin user_id`\n💡 Example: `/remove_admin 123456789`")
 
 
 @bot.on_message(filters.command("admins") & filters.private)

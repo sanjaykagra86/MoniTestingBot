@@ -13,7 +13,6 @@ requests==2.31.0
 soupsieve==2.4.1
 TgCrypto==1.2.5
 urllib3==2.0.3
-websockets==11.0.3
 beautifulsoup4
 cloudscraper
 yt-dlp
@@ -50,6 +49,7 @@ webdriver-manager
 pyjwt
 yt-dlp[impersonate]
 aria2
-supabase
+supabase>=2.9.0
+realtime>=2.0.5
+websockets>=13.1
 Pillow
-websockets
