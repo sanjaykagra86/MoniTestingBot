@@ -231,7 +231,7 @@ async def download_video(url, cmd, name):
         try:
             import shutil as _sh
             if _sh.which("aria2c"):
-                extra += ' --external-downloader aria2c --downloader-args "aria2c: -x 16 -s 16 -j 32 -k 1M"'
+                extra += ' --external-downloader aria2c --downloader-args "aria2c: -x 1 -s 1 -j 16 -k 1M --max-tries=10 --retry-wait=2 --connect-timeout=30 --timeout=60"'
         except Exception:
             pass
     download_cmd = f'{cmd}{extra}'
