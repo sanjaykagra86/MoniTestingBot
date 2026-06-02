@@ -1979,19 +1979,74 @@ CHANNELS_FILE = "channels_data.json"
 # Admin ID
 ADMIN_ID = 5548106944
 
+# ---- Supabase-backed persistence (survives container restarts) ----
+try:
+    import persistence as _persistence
+except Exception as _e:
+    _persistence = None
+    print(f"⚠️ persistence module unavailable: {_e}")
+
+
+def _sync_from_supabase_on_boot():
+    """Pull users/channels from Supabase into local files on startup."""
+    if _persistence is None:
+        return
+    try:
+        remote_users = _persistence.fetch_users()
+        if remote_users is not None:
+            with open(SUBSCRIPTION_FILE, "w") as f:
+                for u in remote_users:
+                    f.write(",".join(u) + "\n")
+            print(f"✅ Synced {len(remote_users)} users from Supabase.")
+    except Exception as e:
+        print(f"⚠️ User sync from Supabase failed: {e}")
+    try:
+        remote_channels = _persistence.fetch_channels()
+        if remote_channels is not None:
+            with open(CHANNELS_FILE, "w") as f:
+                json.dump(remote_channels, f, indent=4)
+            print(f"✅ Synced {len(remote_channels)} channels from Supabase.")
+    except Exception as e:
+        print(f"⚠️ Channel sync from Supabase failed: {e}")
+
+
+_sync_from_supabase_on_boot()
+
+
 # Function to read subscription data
 def read_subscription_data():
+    # Prefer Supabase if available so multiple instances stay in sync.
+    if _persistence is not None:
+        remote = _persistence.fetch_users()
+        if remote is not None:
+            # Mirror to disk for fast subsequent reads
+            try:
+                with open(SUBSCRIPTION_FILE, "w") as file:
+                    for u in remote:
+                        file.write(",".join(u) + "\n")
+            except Exception:
+                pass
+            return remote
     if not os.path.exists(SUBSCRIPTION_FILE):
         return []
     try:
         with open(SUBSCRIPTION_FILE, "r") as file:
-            return [line.strip().split(",") for line in file.readlines()]
+            return [line.strip().split(",") for line in file.readlines() if line.strip()]
     except Exception as error:
         print(f"Error reading subscription data: {error}")
         return []
 
 # Function to read channels data
 def read_channels_data():
+    if _persistence is not None:
+        remote = _persistence.fetch_channels()
+        if remote is not None:
+            try:
+                with open(CHANNELS_FILE, "w") as file:
+                    json.dump(remote, file, indent=4)
+            except Exception:
+                pass
+            return remote
     if not os.path.exists(CHANNELS_FILE):
         return []
     try:
@@ -2012,6 +2067,11 @@ def write_subscription_data(data):
                 file.write(",".join(user) + "\n")
     except Exception as error:
         print(f"Error writing subscription data: {error}")
+    if _persistence is not None:
+        try:
+            _persistence.save_users(data)
+        except Exception as e:
+            print(f"⚠️ Failed to save users to Supabase: {e}")
 
 # Function to write channels data
 def write_channels_data(data):
@@ -2020,6 +2080,11 @@ def write_channels_data(data):
             json.dump(data, file, indent=4)
     except Exception as error:
         print(f"Error writing channels data: {error}")
+    if _persistence is not None:
+        try:
+            _persistence.save_channels(data)
+        except Exception as e:
+            print(f"⚠️ Failed to save channels to Supabase: {e}")
 
 # Admin-only decorator
 def admin_only(func):
@@ -2944,7 +3009,24 @@ async def moni_handler(client: Client, m: Message):
                                 cmd = f'yt-dlp {cookies_arg} {yt_args} -f "{ytf}" --remux-video mp4 "{item_url}" -o "{item_name}.mp4"'
                             else:
                                 cmd = f'yt-dlp -f "{ytf}" --remux-video mp4 "{item_url}" -o "{item_name}.mp4"'
-                        
+
+                        # === aria2c "Invalid range header" fix ===
+                        # Many segment proxies (e.g. sanjayxrwa7.onrender.com) don't honor
+                        # HTTP Range, so aria2c's multi-connection chunking aborts with
+                        # errorCode=8. Force ffmpeg for HLS/DASH, and harden aria2c args
+                        # in case core.py still routes plain files through it.
+                        SAFE_DL_ARGS = (
+                            ' --downloader "m3u8:ffmpeg" --downloader "dash:ffmpeg" '
+                            '--hls-prefer-ffmpeg '
+                            '--external-downloader-args "aria2c:-x 1 -s 1 -k 1M '
+                            '--max-tries=10 --retry-wait=3 --enable-http-keep-alive=true '
+                            '--allow-overwrite=true --auto-file-renaming=false" '
+                            '--fragment-retries 20 --retries 20 --retry-sleep fragment:5 '
+                            '--no-abort-on-error --ignore-errors '
+                        )
+                        if cmd.startswith('yt-dlp '):
+                            cmd = 'yt-dlp ' + SAFE_DL_ARGS + cmd[len('yt-dlp '):]
+
                         # Run download (with dynamic 3-step robust auto-retry chain)
                         prog = await m.reply_text(f"**Downloading Video...**\n\n📄 **Title:** `{item_name}`\n⌨ **Quality:** {raw_text2}\n\n⚡ **Bot Made By 𝄟...m...oni🩷**")
                         
