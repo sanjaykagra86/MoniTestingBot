@@ -22,7 +22,8 @@ from yt_dlp import YoutubeDL
 import yt_dlp as youtube_dl
 import core as helper
 from utils import progress_bar
-from vars import API_ID, API_HASH, BOT_TOKEN
+from vars import API_ID, API_HASH, BOT_TOKEN, OWNER_ID
+import db  # Supabase-backed storage (premium users / admins / channels / cookies)
 from aiohttp import ClientSession
 from pyromod import listen
 from subprocess import getstatusoutput
@@ -1278,7 +1279,7 @@ async def ytplaylist_to_txt(client: Client, message: Message):
 
 
 # Admin user ID (change to your actual Telegram ID)
-ADMIN_ID = 5548106944  # Replace this with your admin ID
+# (admin gate handled via db.is_admin — owner id comes from vars.OWNER_ID)
 
 # Function to generate a random string of letters and digits
 def random_string(length=10):
@@ -1322,7 +1323,7 @@ async def fake_cookie_handler(client: Client, m: Message):
     Allows the admin to generate and send a fake cookies file.
     """
     # Ensure the user is the admin
-    if m.from_user.id != ADMIN_ID:
+    if not db.is_admin(m.from_user.id):
         await m.reply_text("🚫 You are not authorized to use this command.")
         return
 
@@ -1857,7 +1858,7 @@ async def process_combined_notes(client, message):
 
 # Retrieve the cookies file path from the environment variable or set the default path
 COOKIES_FILE_PATH = os.getenv("COOKIES_FILE_PATH", "youtube_cookies.txt")
-ADMIN_ID = 5548106944  # Admin ID for restricting the command
+# (admin gate via db.is_admin)
 
 @bot.on_message(filters.command("cookies") & filters.private)
 async def cookies_handler(client: Client, m: Message):
@@ -1866,7 +1867,7 @@ async def cookies_handler(client: Client, m: Message):
     Allows the admin to upload or update the cookies file dynamically.
     """
     # Check if the user is the admin 🛑
-    if m.from_user.id != ADMIN_ID:
+    if not db.is_admin(m.from_user.id):
         await m.reply_text("🚫 You are not authorized to use this command.")
         return
 
@@ -1916,7 +1917,7 @@ async def cookies_handler(client: Client, m: Message):
 
 # Retrieve the cookies file path from the environment variable or set the default path
 INSTAGRAM_COOKIES_PATH = os.getenv("INSTAGRAM_COOKIES_PATH", "instagram_cookies.txt")
-ADMIN_ID = 5548106944  # Admin ID for restricting the command
+# (admin gate via db.is_admin)
 
 @bot.on_message(filters.command("instacookies") & filters.private)
 async def instacookies_handler(client: Client, m: Message):
@@ -1925,7 +1926,7 @@ async def instacookies_handler(client: Client, m: Message):
     Allows the admin to upload or update the Instagram cookies file dynamically.
     """
     # Check if the user is the admin 🛑
-    if m.from_user.id != ADMIN_ID:
+    if not db.is_admin(m.from_user.id):
         await m.reply_text("🚫 You are not authorized to use this command.")
         return
 
@@ -1969,69 +1970,72 @@ async def instacookies_handler(client: Client, m: Message):
 
 
 
-#==========Subscription=========
+#==========Subscription / Admins / Channels — Supabase-backed=========
+
+# ADMIN_ID kept for backward-compat (older handlers above still reference it).
+# Owner is the only super-admin. Promoted admins are stored in the Supabase
+# `admins` table and treated as full admins everywhere via db.is_admin().
+ADMIN_ID = OWNER_ID
+
+NOT_PREMIUM_MSG = (
+    "🚫 **You are not a premium user.**\n\n"
+    "🔑 Contact the bot owner to buy a premium plan.\n"
+    "💎 Once upgraded, use /myplan to check your subscription details."
+)
 
 
-# File paths
-SUBSCRIPTION_FILE = "subscription_data.txt"
-CHANNELS_FILE = "channels_data.json"
-
-# Admin ID
-ADMIN_ID = 5548106944
-
-# Function to read subscription data
+# ---- Thin wrappers so every old call site automatically goes to Supabase. ----
+# These are the LAST definitions of these names in main.py, so Python's global
+# lookup resolves every handler (including ones defined earlier in the file)
+# to these Supabase-backed versions at call time.
 def read_subscription_data():
-    if not os.path.exists(SUBSCRIPTION_FILE):
-        return []
-    try:
-        with open(SUBSCRIPTION_FILE, "r") as file:
-            return [line.strip().split(",") for line in file.readlines()]
-    except Exception as error:
-        print(f"Error reading subscription data: {error}")
-        return []
+    return db.read_subscription_data()
 
-# Function to read channels data
-def read_channels_data():
-    if not os.path.exists(CHANNELS_FILE):
-        return []
-    try:
-        with open(CHANNELS_FILE, "r") as file:
-            return json.load(file)
-    except json.JSONDecodeError:
-        print("Error: Channels data contains invalid JSON format.")
-        return []
-    except Exception as error:
-        print(f"Error reading channels data: {error}")
-        return []
 
-# Function to write subscription data
 def write_subscription_data(data):
-    try:
-        with open(SUBSCRIPTION_FILE, "w") as file:
-            for user in data:
-                file.write(",".join(user) + "\n")
-    except Exception as error:
-        print(f"Error writing subscription data: {error}")
+    db.write_subscription_data(data)
 
-# Function to write channels data
+
+def read_channels_data():
+    return db.read_channels_data()
+
+
 def write_channels_data(data):
-    try:
-        with open(CHANNELS_FILE, "w") as file:
-            json.dump(data, file, indent=4)
-    except Exception as error:
-        print(f"Error writing channels data: {error}")
+    db.write_channels_data(data)
 
-# Admin-only decorator
+
+def check_subscription(user_id):
+    return db.is_premium(user_id)
+
+
+def is_admin(user_id):
+    return db.is_admin(user_id)
+
+
+def is_owner(user_id):
+    return int(user_id) == int(OWNER_ID)
+
+
+# Admin-only decorator (owner OR any admin in the admins table)
 def admin_only(func):
     async def wrapper(client, message: Message):
-        if message.from_user.id != ADMIN_ID:
-            await message.reply_text("❌ You are not authorized to use this command. Please contact the admin.")
+        if not db.is_admin(message.from_user.id):
+            await message.reply_text("❌ You are not authorized to use this command.")
             return
         await func(client, message)
     return wrapper
 
-#=================== GUIDE FOR USERS =====================
 
+def owner_only(func):
+    async def wrapper(client, message: Message):
+        if not is_owner(message.from_user.id):
+            await message.reply_text("❌ Only the bot **owner** can use this command.")
+            return
+        await func(client, message)
+    return wrapper
+
+
+#=================== GUIDE =====================
 @bot.on_message(filters.command("guide"))
 async def guide_handler(client: Client, message: Message):
     guide_text = (
@@ -2040,227 +2044,259 @@ async def guide_handler(client: Client, message: Message):
         "🔹 Contact the owner to buy a premium plan. 💰\n"
         "🔹 Once you're a premium user, check your plan anytime with `/myplan`. 🔍\n\n"
         "📖 **Premium User Commands**:\n\n"
-        "🔹 `/h2t` - Convert an **HTML file** to a **TXT file**. 📄➡️📜\n"
-        "🔹 `/t2t` - Convert plain **text** into a **TXT file**. ✍️➡️📜\n"
-        "🔹 `/e2t` - Filter your **TXT file** and extract important details. 🔍📜\n"
-        "🔹 `/yt2txt` - Convert a **YouTube playlist URL** into a **TXT file** (Recommended ✅).\n"
-        "🔹 `/moni` - Process a `.txt` file with advanced logic. 📂📜\n"
-        "   *(Note: Use this command in channels or groups for proper functionality.)*\n"
-        "🔹 `/tcut` - Live batch update: New TXT - Old TXT = New Links in TXT. 🔄📜\n"
-        "🔹 `/fake_cookie` - Manage or update fake cookies. 🍪\n"
-        "🔹 `/audio_notes` - Work with audio notes. 🎵📝\n"
-        "🔹 `/frames_notes` - Manage frame-based notes. 🎞️📝\n"
-        "🔹 `/combined_notes` - Combine multiple note types. 📑🔗\n"
+        "🔹 `/h2t` - HTML → TXT 📄➡️📜\n"
+        "🔹 `/t2t` - Text → TXT ✍️➡️📜\n"
+        "🔹 `/e2t` - Filter TXT and extract details. 🔍📜\n"
+        "🔹 `/yt2txt` - YouTube playlist URL → TXT ✅\n"
+        "🔹 `/moni` - Process a .txt with advanced logic. 📂📜 *(use in allowed groups/channels)*\n"
+        "🔹 `/tcut` - New TXT − Old TXT = New links TXT. 🔄📜\n"
+        "🔹 `/fake_cookie` `/audio_notes` `/frames_notes` `/combined_notes` 🍪🎵📝\n"
         "🔹 `/add_channel -100{channel_id}` - Add a channel to the bot. ➕📢\n"
-        "🔹 `/remove_channel -100{channel_id}` - Remove a channel from the bot. ❌📢\n"
-        "🔹 `/stop` - Stop the bot's current task. 🚫\n"
-        "   *(Note: Use this command in channels or groups for proper functionality.)*\n"
-        "🔹 `/id` - Get your user ID. 🆔\n"
-        "🔹 `/myplan` - View your active premium plan and details. 📋\n\n"
+        "🔹 `/remove_channel -100{channel_id}` - Remove a channel. ❌📢\n"
+        "🔹 `/stop` - Stop current task 🛑 *(in groups/channels)*\n"
+        "🔹 `/id` - Get chat ID 🆔  •  `/myplan` - Your plan 📋\n\n"
         "⚙️ **Admin Commands**:\n\n"
-        "🔹 `/adduser` - Add a user to the premium list. ➕👤\n"
-        "🔹 `/removeuser` - Remove a user from the premium list. ❌👤\n"
-        "🔹 `/allowed_channels` - List all channels allowed for the bot. 📃\n"
-        "🔹 `/cookies` - Manage cookies for browser-based operations. 🍪\n"
-        "🔹 `/instacookies` - Add or update cookies for Instagram tasks. 📸🍪\n\n"
-        "💡 **General Tips**:\n\n"
-        "✨ Use these commands as instructed for the best experience.\n"
-        "✨ Admin commands require proper permissions.\n"
-        "✨ If you face any issues, contact the bot owner for assistance. 💬\n\n"
-        "🤔 **Still have questions?** Feel free to ask! 💡"
+        "🔹 `/adduser <user_id> <YYYY-MM-DD>` - Add a premium user ➕👤\n"
+        "🔹 `/removeuser <user_id>` - Remove a premium user ❌👤\n"
+        "🔹 `/users` - List premium users 👥\n"
+        "🔹 `/allowed_channels` - List allowed channels 📃\n"
+        "🔹 `/remove_all_channels` - Wipe all channels 🧹\n"
+        "🔹 `/cookies` / `/instacookies` - Update cookies 🍪\n\n"
+        "👑 **Owner-only Commands**:\n\n"
+        "🔹 `/add_admin <user_id>` - Promote user to admin ➕🛡️\n"
+        "🔹 `/remove_admin <user_id>` - Demote an admin ❌🛡️\n"
+        "🔹 `/admins` - List all admins 📋🛡️\n\n"
+        "💡 Tips: Admin commands require permissions. Any issue → ping the owner. 💬"
     )
     await message.reply_text(guide_text)
 
 
-#=================== USER COMMANDS =====================
+#=================== PREMIUM USER MANAGEMENT (admin) =====================
 
-# 1. /adduser - Add a new user to subscription
 @bot.on_message(filters.command("adduser") & filters.private)
 @admin_only
-async def add_user(client, message: Message):
+async def add_user_cmd(client, message: Message):
     try:
-        _, user_id, expiration_date = message.text.split()
-        subscription_data = read_subscription_data()
-        subscription_data.append([user_id, expiration_date])
-        write_subscription_data(subscription_data)
-        await message.reply_text(f"🎉 **User {user_id} added!**\n📅 **Expiration Date**: {expiration_date}")
+        parts = message.text.split(maxsplit=2)
+        if len(parts) < 3:
+            raise ValueError
+        _, user_id, expiration_date = parts
+        if db.add_user(user_id, expiration_date):
+            await message.reply_text(
+                f"🎉 **Premium user added!**\n"
+                f"🆔 `{user_id}`\n📅 Expires: `{expiration_date}`"
+            )
+        else:
+            await message.reply_text("⚠️ Failed to save. Check Supabase env vars & logs.")
     except ValueError:
-        await message.reply_text("❌ **Invalid command format.**\nUse: `/adduser <user_id> <expiration_date>`")
+        await message.reply_text(
+            "❌ **Invalid format.**\nUse: `/adduser <user_id> <expiration_date>`\n"
+            "Example: `/adduser 123456789 2025-12-31`"
+        )
 
-# 2. /removeuser - Remove a user from subscription
+
 @bot.on_message(filters.command("removeuser") & filters.private)
 @admin_only
-async def remove_user(client, message: Message):
+async def remove_user_cmd(client, message: Message):
     try:
-        _, user_id = message.text.split()
-        subscription_data = read_subscription_data()
-        subscription_data = [user for user in subscription_data if user[0] != user_id]
-        write_subscription_data(subscription_data)
-        await message.reply_text(f"🚫 **User {user_id} removed!**")
+        parts = message.text.split()
+        if len(parts) != 2:
+            raise ValueError
+        _, user_id = parts
+        if str(user_id) == str(OWNER_ID):
+            await message.reply_text("⛔ You cannot remove the **owner**.")
+            return
+        if db.remove_user(user_id):
+            await message.reply_text(
+                f"🚫 **User `{user_id}` removed from premium.**\n"
+                f"🧹 Their added channels were also removed."
+            )
+        else:
+            await message.reply_text("⚠️ Failed. Check Supabase env vars & logs.")
     except ValueError:
-        await message.reply_text("❌ **Invalid command format.**\nUse: `/removeuser <user_id>`")
+        await message.reply_text("❌ **Invalid format.**\nUse: `/removeuser <user_id>`")
 
-# 3. /myplan - Show user's subscription plan
+
 @bot.on_message(filters.command("myplan") & filters.private)
 async def my_plan(client, message: Message):
     user_id = str(message.from_user.id)
-    subscription_data = read_subscription_data()
-
-    if user_id == str(ADMIN_ID):
-        await message.reply_text("✨ **You have permanent access!**\nYou are the admin. 💎")
-    elif any(user[0] == user_id for user in subscription_data):
-        expiration_date = next(user[1] for user in subscription_data if user[0] == user_id)
-        await message.reply_text(
-            f"**📅 Your Premium Plan Status**\n\n"
-            f"🆔 **User ID**: `{user_id}`\n"
-            f"⏳ **Expiration Date**: `{expiration_date}`\n"
-            f"🔒 **Status**: *Active*"
-        )
-    else:
-        await message.reply_text("❌ **You are not a premium user.**\nPlease upgrade your plan. 💳")
-
-ADMIN_ID = 5548106944
-
-# Helper function to check admin privilege
-def is_admin(user_id):
-    return user_id == ADMIN_ID
-
-# Command to show all users (Admin only)
-@bot.on_message(filters.command("users") & filters.private)
-async def show_users(client, message: Message):
-    user_id = message.from_user.id
-
-    # Check if the user is the admin
-    if not is_admin(user_id):
-        await message.reply_text("❌ You are not authorized to use this command.")
+    if is_owner(user_id):
+        await message.reply_text("👑 **You are the OWNER.**\nLifetime access. 💎")
         return
-
-    # Read subscription data
-    subscription_data = read_subscription_data()
-
-    # Check if there are any users in the subscription data
-    if subscription_data:
-        # Prepare the header and user details without markdown formatting
-        users_list = "\n".join(
-            [f"{idx + 1}.\n"
-             f"User ID: {user[0]}\n"
-             f"Expiration Date: {user[1]}\n"
-             f"———"  # Separator for better readability
-             for idx, user in enumerate(subscription_data)]
-        )
-
-        # Send the list to the admin
+    if db.is_admin(user_id):
+        await message.reply_text("🛡️ **You are an ADMIN.**\nFull premium access. ✨")
+        return
+    plan = db.get_user_plan(user_id)
+    if plan:
         await message.reply_text(
-            f"👥 Current Subscribed Users:\n\n{users_list}"
+            f"**📅 Your Premium Plan**\n\n"
+            f"🆔 User ID: `{user_id}`\n"
+            f"💼 Plan: `{plan.get('plan', 'premium')}`\n"
+            f"⏳ Expires: `{plan.get('expiration_date', 'N/A')}`\n"
+            f"🔒 Status: *Active*"
         )
     else:
-        await message.reply_text("ℹ️ No users found in the subscription data.")
+        await message.reply_text(NOT_PREMIUM_MSG)
 
-# 4. /add_channel - Add channel to the user's allowed list
+
+@bot.on_message(filters.command("users") & filters.private)
+@admin_only
+async def show_users(client, message: Message):
+    data = db.read_subscription_data()
+    if not data:
+        await message.reply_text("ℹ️ No premium users yet.")
+        return
+    lines = [
+        f"{i+1}. 🆔 `{u[0]}`  ⏳ `{u[1]}`"
+        for i, u in enumerate(data)
+    ]
+    await message.reply_text("👥 **Premium Users:**\n\n" + "\n".join(lines))
+
+
+#=================== ADMIN MANAGEMENT (owner only) =====================
+
+@bot.on_message(filters.command("add_admin") & filters.private)
+@owner_only
+async def add_admin_cmd(client, message: Message):
+    try:
+        _, user_id = message.text.split()
+        if db.add_admin(user_id):
+            await message.reply_text(f"🛡️ **User `{user_id}` promoted to admin.**")
+        else:
+            await message.reply_text("⚠️ Failed. Check Supabase env vars & logs.")
+    except ValueError:
+        await message.reply_text("❌ **Use:** `/add_admin <user_id>`")
+
+
+@bot.on_message(filters.command("remove_admin") & filters.private)
+@owner_only
+async def remove_admin_cmd(client, message: Message):
+    try:
+        _, user_id = message.text.split()
+        if str(user_id) == str(OWNER_ID):
+            await message.reply_text("⛔ Cannot demote the **owner**.")
+            return
+        if db.remove_admin(user_id):
+            await message.reply_text(
+                f"❌ **Admin `{user_id}` removed.**\n"
+                f"🧹 Their added channels were also removed."
+            )
+        else:
+            await message.reply_text("⚠️ Failed. Check Supabase env vars & logs.")
+    except ValueError:
+        await message.reply_text("❌ **Use:** `/remove_admin <user_id>`")
+
+
+@bot.on_message(filters.command("admins") & filters.private)
+@admin_only
+async def list_admins(client, message: Message):
+    admins = db.read_admins()
+    text = f"👑 **Owner:** `{OWNER_ID}`\n\n"
+    if admins:
+        text += "🛡️ **Admins:**\n" + "\n".join(f"• `{a}`" for a in admins)
+    else:
+        text += "🛡️ No promoted admins."
+    await message.reply_text(text)
+
+
+#=================== CHANNEL MANAGEMENT =====================
+
+# Premium users (and admins/owner) can register channels they own.
 @bot.on_message(filters.command("add_channel"))
 async def add_channel(client, message: Message):
     user_id = str(message.from_user.id)
-    subscription_data = read_subscription_data()
-
-    if not any(user[0] == user_id for user in subscription_data):
-        await message.reply_text("🚫 **You are not a premium user.**\nPlease subscribe first.")
+    if not db.is_premium(user_id):
+        await message.reply_text(NOT_PREMIUM_MSG)
         return
-
     try:
         _, channel_id = message.text.split()
-        channels = read_channels_data()
-        if channel_id not in channels:
-            channels.append(channel_id)
-            write_channels_data(channels)
-            await message.reply_text(f"✅ **Channel {channel_id} added!**")
+        if db.is_channel_allowed(channel_id):
+            await message.reply_text(f"❗ Channel `{channel_id}` is already added.")
+            return
+        if db.add_channel(channel_id, added_by=user_id):
+            await message.reply_text(
+                f"✅ **Channel `{channel_id}` added!**\n"
+                f"👤 Added by: `{user_id}`"
+            )
         else:
-            await message.reply_text(f"❗ **Channel {channel_id} is already added.**")
+            await message.reply_text("⚠️ Failed. Check Supabase env vars & logs.")
     except ValueError:
-        await message.reply_text("❌ **Invalid command format.**\nUse: `/add_channel <channel_id>`")
+        await message.reply_text(
+            "❌ **Invalid format.**\nUse: `/add_channel -100<channel_id>`"
+        )
 
-# 5. /remove_channel - Remove channel from the user's allowed list
+
 @bot.on_message(filters.command("remove_channel"))
-async def remove_channel(client, message: Message):
+async def remove_channel_cmd(client, message: Message):
     user_id = str(message.from_user.id)
-    subscription_data = read_subscription_data()
-
-    if not any(user[0] == user_id for user in subscription_data):
-        await message.reply_text("🚫 **You are not a premium user.**\nPlease subscribe first.")
+    if not db.is_premium(user_id):
+        await message.reply_text(NOT_PREMIUM_MSG)
         return
-
     try:
         _, channel_id = message.text.split()
-        channels = read_channels_data()
-        if channel_id in channels:
-            channels.remove(channel_id)
-            write_channels_data(channels)
-            await message.reply_text(f"❌ **Channel {channel_id} removed.**")
+        if not db.is_channel_allowed(channel_id):
+            await message.reply_text(f"⚠️ Channel `{channel_id}` not found.")
+            return
+        if db.remove_channel(channel_id):
+            await message.reply_text(f"❌ **Channel `{channel_id}` removed.**")
         else:
-            await message.reply_text(f"⚠️ **Channel {channel_id} not found.**")
+            await message.reply_text("⚠️ Failed. Check Supabase env vars & logs.")
     except ValueError:
-        await message.reply_text("❌ **Invalid command format.**\nUse: `/remove_channel <channel_id>`")
+        await message.reply_text(
+            "❌ **Invalid format.**\nUse: `/remove_channel -100<channel_id>`"
+        )
 
-#=================== ADMIN COMMANDS =====================
 
-# /id Command - Show Group/Channel ID
+# -- ID helper --
 @bot.on_message(filters.command("id"))
 async def id_command(client, message: Message):
     chat_id = message.chat.id
     await message.reply_text(
-        f"🎉 **Success!**\n\n"
-        f"🆔 **This Group/Channel ID:**\n`{chat_id}`\n\n"
-        f"📌 **Use this ID for further requests.**\n\n"
-        f"🔗 To link this group/channel, use the following command:\n"
-        f"`/add_channel {chat_id}`"
+        f"🎉 **Chat ID:** `{chat_id}`\n\n"
+        f"🔗 Add to bot: `/add_channel {chat_id}`"
     )
 
-# /allowed_channels - Show all allowed channels (Admin only)
+
 @bot.on_message(filters.command("allowed_channels"))
-async def allowed_channels(client, message: Message):
-    user_id = message.from_user.id
-
-    if user_id != ADMIN_ID:
-        await message.reply_text("❌ **You are not authorized to use this command.**")
+@admin_only
+async def allowed_channels_cmd(client, message: Message):
+    rows = db.read_channels_full()
+    if not rows:
+        await message.reply_text("ℹ️ No allowed channels.")
         return
+    lines = [
+        f"📱 `{r['channel_id']}`  ← added by `{r.get('added_by') or 'n/a'}`"
+        for r in rows
+    ]
+    await message.reply_text("**📋 Allowed Channels:**\n\n" + "\n".join(lines))
 
-    channels = read_channels_data()
-    if channels:
-        channels_list = "\n".join([f"📱 - {channel}" for channel in channels])
-        await message.reply_text(f"**📋 Allowed Channels:**\n\n{channels_list}")
+
+@bot.on_message(filters.command("remove_all_channels") & filters.private)
+@owner_only
+async def remove_all_channels_cmd(client, message: Message):
+    if db.remove_all_channels():
+        await message.reply_text("✅ **All channels removed.**")
     else:
-        await message.reply_text("ℹ️ **No channels are currently allowed.**")
+        await message.reply_text("⚠️ Failed. Check Supabase env vars & logs.")
 
-# /remove_all_channels - Remove all channels (Admin only)
-@bot.on_message(filters.command("remove_all_channels"))
-async def remove_all_channels(client, message: Message):
-    user_id = message.from_user.id
 
-    if user_id != ADMIN_ID:
-        await message.reply_text("❌ **You are not authorized to use this command.**")
-        return
-
-    write_channels_data([])
-    await message.reply_text("✅ **All channels have been removed successfully.**")
 
 # 6. /stop - Stop the bot process
 @bot.on_message(filters.command("stop"))
 async def stop_handler(client, message: Message):
     if message.chat.type == ChatType.PRIVATE:
-        user_id = str(message.from_user.id)
-        subscription_data = read_subscription_data()
-        if user_id == str(ADMIN_ID) or any(user[0] == user_id for user in subscription_data):
+        if db.is_premium(message.from_user.id):
             await message.reply_text(
                 "✨ **Hello Premium Member!** 👋\n\n"
-                "📌 Please use the **/stop** command inside your **allowed Group or Channel** to halt the active download task! 🛑"
+                "📌 Please use **/stop** inside your **allowed Group or Channel** to halt the active download task! 🛑"
             )
             return
         else:
-            await message.reply_text("😔 **You are not a premium user.**\nPlease subscribe to get access! 🔒")
+            await message.reply_text(NOT_PREMIUM_MSG)
             return
     else:
-        channels = read_channels_data()
-        if str(message.chat.id) not in channels:
-            await message.reply_text("🚫 **This Group/Channel is not authorized.**\nPlease authorize this channel or contact the admin! ✨")
+        if not db.is_channel_allowed(message.chat.id):
+            await message.reply_text("🚫 **This Group/Channel is not authorized.**\nAsk an admin to add it with `/add_channel`. ✨")
             return
 
     STOP_FLAGS[message.chat.id] = True
@@ -2319,21 +2355,18 @@ async def start_command(bot: Client, message: Message):
 @bot.on_message(filters.command("moni"))
 async def moni_handler(client: Client, m: Message):
     if m.chat.type == ChatType.PRIVATE:
-        user_id = str(m.from_user.id)
-        subscription_data = read_subscription_data()
-        if user_id == str(ADMIN_ID) or any(user[0] == user_id for user in subscription_data):
+        if db.is_premium(m.from_user.id):
             await m.reply_text(
                 "✨ **Hello Premium Member!** 👋\n\n"
-                "📌 Please use the **/moni** command inside your **allowed Group or Channel** to upload files directly! 📂"
+                "📌 Please use **/moni** inside your **allowed Group or Channel** to upload files directly! 📂"
             )
             return
         else:
-            await m.reply_text("❌ **You are not a premium user.**\nPlease upgrade your subscription! 💎")
+            await m.reply_text(NOT_PREMIUM_MSG)
             return
     else:
-        channels = read_channels_data()
-        if str(m.chat.id) not in channels:
-            await m.reply_text("🚫 **This Group/Channel is not authorized.**\nPlease authorize this channel or contact the admin! 🚀")
+        if not db.is_channel_allowed(m.chat.id):
+            await m.reply_text("🚫 **This Group/Channel is not authorized.**\nAsk an admin to add it with `/add_channel`. 🚀")
             return
 
     editable = await m.reply_text('💾 **To Download a .txt File, Send Here ⏍**')      
