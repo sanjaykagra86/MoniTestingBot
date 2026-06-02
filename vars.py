@@ -13,8 +13,8 @@ BOT_TOKEN = os.environ.get("BOT_TOKEN", "7622803010:AAGTSmy5ItzGMn7p9Py5Fm5osYp9
 OWNER_ID = int(os.environ.get("OWNER_ID", "5548106944"))
 
 # Supabase (server-side). Use the SERVICE_ROLE key, NOT the anon key.
-SUPABASE_URL = os.environ.get("SUPABASE_URL", "").strip()
-SUPABASE_KEY = os.environ.get("SUPABASE_KEY", "").strip()
+SUPABASE_URL = os.environ.get("SUPABASE_URL", "https://gvorcuvxobpmrmbdphrk.supabase.co").strip()
+SUPABASE_KEY = os.environ.get("SUPABASE_KEY", "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd2b3JjdXZ4b2JwbXJtYmRwaHJrIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3OTk2OTM5MiwiZXhwIjoyMDk1NTQ1MzkyfQ.vvNtn2IZNFmH9FWhi6vAO4I03Aw-4cLtPtS8YFDAQLU").strip()
 
 # Optional web port for the aiohttp health endpoint
 WEBHOOK = False
