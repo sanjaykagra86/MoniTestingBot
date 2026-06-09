@@ -89,6 +89,202 @@ def detect_link_type_from_txt(txt_url: str) -> str:
         return "unknown"
 
 
+def normalize_match_text(value: str) -> str:
+    value = (value or "").lower().strip()
+    value = re.sub(r'https?://', '', value)
+    value = re.sub(r'[^a-z0-9]+', ' ', value)
+    return re.sub(r'\s+', ' ', value).strip()
+
+
+def clean_entry_title(raw_title: str, fallback_url: str = "") -> str:
+    title = (raw_title or "").strip()
+    title = re.sub(r'^[\s\-–—:|]+', '', title)
+    title = re.sub(r'\s+', ' ', title).strip(" :-|\t")
+    if not title and fallback_url:
+        title = extract_title_from_link(fallback_url)
+    return title or "Untitled"
+
+
+def build_download_entries(content_txt: str):
+    entries = []
+    for idx, raw_line in enumerate(content_txt.splitlines(), start=1):
+        line = raw_line.strip()
+        if not line:
+            continue
+        url_match = re.search(r'(https?://\S+)', line)
+        if not url_match:
+            continue
+        url = url_match.group(1).strip()
+        title_part = line[:url_match.start()].strip()
+        title_part = re.sub(r'[:|\-–—\s]+$', '', title_part).strip()
+        title = clean_entry_title(title_part, url)
+        entries.append({
+            "index": idx,
+            "title": title,
+            "url": url,
+            "raw_line": line,
+        })
+    return entries
+
+
+def resolve_start_index(entries, raw_text: str) -> int:
+    if not entries:
+        return 0
+
+    raw_text = (raw_text or "").strip()
+    if not raw_text or raw_text.lower() in {"d", "default", "start", "first"}:
+        return 0
+
+    tokens = [token.strip() for token in re.split(r'\n+|\s*\|\s*', raw_text) if token.strip()]
+    number_hint = None
+    url_hints = []
+    title_hints = []
+
+    for token in tokens or [raw_text]:
+        if token.isdigit():
+            number_hint = int(token)
+        elif token.startswith(("http://", "https://")):
+            url_hints.append(token.strip().lower())
+        else:
+            normalized = normalize_match_text(token)
+            if normalized:
+                title_hints.append(normalized)
+
+    best_index = None
+    best_score = -1
+
+    for pos, entry in enumerate(entries):
+        score = 0
+        entry_index = entry["index"]
+        entry_url = entry["url"].lower()
+        entry_title = normalize_match_text(entry["title"])
+        entry_raw = normalize_match_text(entry["raw_line"])
+
+        if number_hint is not None:
+            if entry_index == number_hint:
+                score += 100
+            else:
+                score -= min(abs(entry_index - number_hint), 20)
+
+        for url_hint in url_hints:
+            if entry_url == url_hint:
+                score += 120
+            elif url_hint in entry_url or entry_url in url_hint:
+                score += 80
+
+        for title_hint in title_hints:
+            if title_hint == entry_title:
+                score += 90
+            elif title_hint in entry_title or title_hint in entry_raw:
+                score += 65
+            else:
+                hint_words = [w for w in title_hint.split() if len(w) > 2]
+                if hint_words:
+                    overlap = sum(1 for w in hint_words if w in entry_title or w in entry_raw)
+                    score += overlap * 10
+
+        if score > best_score:
+            best_score = score
+            best_index = pos
+
+    if best_index is not None and best_score > 0:
+        return best_index
+
+    if number_hint is not None:
+        clamped = max(1, min(number_hint, len(entries)))
+        for pos, entry in enumerate(entries):
+            if entry["index"] == clamped:
+                return pos
+        return min(clamped - 1, len(entries) - 1)
+
+    return 0
+
+
+def build_start_preview(entries, selected_pos: int) -> str:
+    total = len(entries)
+    selected_pos = max(0, min(selected_pos, total - 1))
+    current = entries[selected_pos]
+    window_start = max(0, selected_pos - 2)
+    window_end = min(total, selected_pos + 3)
+    preview_lines = []
+
+    for pos in range(window_start, window_end):
+        entry = entries[pos]
+        marker = "➡️" if pos == selected_pos else "▫️"
+        preview_lines.append(
+            f"{marker} **{entry['index']:03d}.** {entry['title'][:70]}\n   `{entry['url'][:110]}`"
+        )
+
+    return (
+        f"**Start point preview**\n"
+        f"Selected: **{current['index']}** / {total}\n"
+        f"Title: **{current['title'][:80]}**\n"
+        f"Link: `{current['url'][:160]}`\n\n"
+        f"**Nearby links:**\n" + "\n".join(preview_lines) + "\n\n"
+        "Send `ok` to start from this link.\n"
+        "You can send: `next`, `prev`, `+5`, `-5`, any file number, title, link, or `number | title/link`."
+    )
+
+
+def adjust_preview_index(entries, current_pos: int, raw_text: str):
+    command = (raw_text or "").strip()
+    lowered = command.lower()
+    if lowered in {"ok", "done", "start", "confirm", "yes", "y"}:
+        return current_pos, True
+    if lowered in {"next", "n", "down"}:
+        return min(len(entries) - 1, current_pos + 1), False
+    if lowered in {"prev", "previous", "p", "up"}:
+        return max(0, current_pos - 1), False
+
+    jump_match = re.fullmatch(r'([+-])\s*(\d+)', lowered)
+    if jump_match:
+        step = int(jump_match.group(2))
+        if jump_match.group(1) == '+':
+            return min(len(entries) - 1, current_pos + step), False
+        return max(0, current_pos - step), False
+
+    return resolve_start_index(entries, command), False
+
+
+def extract_quality_value(*values) -> int:
+    for value in values:
+        text = str(value or "")
+        match = re.search(r'(\d{3,4})\s*p', text, flags=re.IGNORECASE)
+        if match:
+            return int(match.group(1))
+        match = re.search(r'(?<!\d)(144|240|360|480|720|1080|1440|2160)(?!\d)', text)
+        if match:
+            return int(match.group(1))
+    return 0
+
+
+def choose_video_by_quality(video_items, requested_quality: str):
+    if not video_items:
+        return None
+
+    try:
+        requested = int(requested_quality)
+    except Exception:
+        requested = 0
+
+    ranked_items = []
+    for pos, item in enumerate(video_items):
+        quality_value = extract_quality_value(item.get("quality"), item.get("title"), item.get("url"))
+        ranked_items.append((quality_value, pos, item))
+
+    if requested:
+        exact = [item for quality, _, item in ranked_items if quality == requested]
+        if exact:
+            return exact[0]
+
+    known_qualities = [entry for entry in ranked_items if entry[0] > 0]
+    if known_qualities:
+        known_qualities.sort(key=lambda row: (row[0], -row[1]), reverse=True)
+        return known_qualities[0][2]
+
+    return video_items[0]
+
+
 async def download_google_drive(url, name):
     """
     Downloads a file from Google Drive, dynamically detecting if it is a PDF or a Video
@@ -2471,22 +2667,14 @@ async def moni_handler(client: Client, m: Message):
         file_name = os.path.splitext(os.path.basename(x))[0].replace('"', '').replace("'", "")
 
         # Read and process the file
-        with open(x, "r") as f:
+        with open(x, "r", encoding="utf-8", errors="ignore") as f:
             content_txt = f.read().strip()
 
-        lines = content_txt.splitlines()
-        links = []
-
-        for line in lines:
-            line = line.strip()
-
-            if line:
-                link = line.split("://", 1)
-                if len(link) > 1:
-                    links.append(link)
+        entries = build_download_entries(content_txt)
+        links = [[entry["title"], entry["url"].split("://", 1)[1]] for entry in entries if "://" in entry["url"]]
                     
         os.remove(x)
-        print(f"Found {len(links)} links")
+        print(f"Found {len(entries)} links")
 
     except Exception as e:
         await m.reply_text("∝ 𝐈𝐧𝐯𝐚λ𝐢𝐝 𝐟𝐢λ𝐞 𝐢𝐧𝐩𝐮𝐭.")
@@ -2494,13 +2682,28 @@ async def moni_handler(client: Client, m: Message):
             os.remove(x)
         return
 
+    if not entries:
+        await editable.edit("❌ No valid downloadable links found in this TXT file.")
+        return
+
     await editable.edit(
-        f"**∝ Total Links Found Are 🔗:** **{len(links)}**\n\n"
-        f"**Send From Where You Want To Download. Initial is 1.**"
+        f"**∝ Total Links Found Are 🔗:** **{len(entries)}**\n\n"
+        "**Send start point.** You can send file number, title, link, or both.\n"
+        "Examples: `51`, `51 | lecture title`, full link, or title only."
     )
     input0: Message = await bot.listen(editable.chat.id)
-    raw_text = input0.text
+    raw_text = (input0.text or "").strip()
     await input0.delete(True)
+
+    selected_position = resolve_start_index(entries, raw_text)
+    while True:
+        await editable.edit(build_start_preview(entries, selected_position))
+        preview_input: Message = await bot.listen(editable.chat.id)
+        preview_text = (preview_input.text or "").strip()
+        await preview_input.delete(True)
+        selected_position, confirmed = adjust_preview_index(entries, selected_position, preview_text)
+        if confirmed:
+            break
         
     # Ask for Batch Name
     await editable.edit("**Enter Batch Name or send d for grabbing from text filename.**")
@@ -2515,7 +2718,7 @@ async def moni_handler(client: Client, m: Message):
     # Ask for Resolution
     await editable.edit("∝ 𝐄𝐧𝐭𝐞𝐫 𝐄e𝐬𝐨𝐥𝐮𝐭𝐢𝐨ν 🎬\n☞ 144,240,360,480,720,1080\nPlease Choose Quality")
     input2: Message = await bot.listen(editable.chat.id)
-    raw_text2 = input2.text
+    raw_text2 = (input2.text or "").strip()
     await input2.delete(True)
     try:
         if raw_text2 == "144":
@@ -2531,16 +2734,16 @@ async def moni_handler(client: Client, m: Message):
         elif raw_text2 == "1080":
             res = "1920x1080" 
         else: 
-            res = "UN"
+            res = "AUTO"
     except Exception:
-        res = "UN"
+        res = "AUTO"
     
     # Extract clean numeric resolution for safety inside format selections
     try:
         clean_res = re.findall(r'\d+', raw_text2)
-        numeric_res = clean_res[0] if clean_res else "720"
+        numeric_res = clean_res[0] if clean_res else "99999"
     except:
-        numeric_res = "720"
+        numeric_res = "99999"
         
     # Ask for Hyperlink Mode
     await editable.edit("**Do you want to enable hyperlink mode? Send `yes` for hyperlink or `no` for plain text.**")
@@ -2608,16 +2811,16 @@ async def moni_handler(client: Client, m: Message):
     await input6.delete(True)
     await editable.delete()
 
-    if len(links) == 1:
-        count = 1
+    if len(entries) == 1:
+        count = entries[0]["index"]
     else:
-        count = int(raw_text)
+        count = entries[selected_position]["index"]
 
     # Reset STOP FLAG for this chat at start of batch
     STOP_FLAGS.pop(m.chat.id, None)
 
     try:
-        for i in range(count - 1, len(links)):
+        for i in range(selected_position, len(entries)):
             # Check if stop flag is set
             if STOP_FLAGS.get(m.chat.id):
                 await m.reply_text("🛑 **Process stopped by user.**")
@@ -2625,16 +2828,17 @@ async def moni_handler(client: Client, m: Message):
                 break
                 
             try:
+                current_entry = entries[i]
                 # Replace parts of the URL as needed
-                V = links[i][1].replace("file/d/","uc?export=download&id=")\
+                V = current_entry["url"].split("://", 1)[1].replace("file/d/","uc?export=download&id=")\
                    .replace("www.youtube-nocookie.com/embed", "youtu.be")\
                    .replace("?modestbranding=1", "")\
                    .replace("/view?usp=sharing","")\
                    .replace("youtube.com/embed/", "youtube.com/watch?v=")
                 
                 url = "https://" + V
-                name1 = links[i][0].replace("\t", "").replace(":", "").replace("/", "").replace("+", "").replace("#", "").replace("|", "").replace("@", "").replace("*", "").replace(".", "").replace("https", "").replace("http", "").replace('"', '').replace("'", "").strip()
-                name = f'{str(count).zfill(3)}) {name1[:60]}'
+                name1 = current_entry["title"].replace("\t", "").replace(":", "").replace("/", "").replace("+", "").replace("#", "").replace("|", "").replace("@", "").replace("*", "").replace(".", "").replace("https", "").replace("http", "").replace('"', '').replace("'", "").strip()
+                name = f'{str(current_entry["index"]).zfill(3)}) {name1[:60]}'
                 
                 # --- Exact link type detection matching RwaJsonUploaderRobot ---
                 link_type = detect_link_type_from_txt(url)
@@ -2644,10 +2848,10 @@ async def moni_handler(client: Client, m: Message):
                 expected_type = link_type if link_type in ("video", "pdf", "html", "image") else "video"
                 
                 # --- CAPTION TEMPLATES ---
-                cc = f'**🎥 VIDEO ID: {str(count).zfill(3)}.\n\n📄 Title: {name1} {res} ⎳𝓸𝓿𝓮❥❤️━━╬٨ﮩSanju٨ـﮩـ Love❥.mkv\n\n<pre><code>🔖 Batch Name: {b_name}</code></pre>\n\n📥 Extracted By : {CR}**'
-                cc1 = f'**📁 FILE ID: {str(count).zfill(3)}.\n\n📄 Title: {name1} 𝄟✮͢🦋⃟≛⃝m✮⃝oni.pdf \n\n<pre><code>🔖 Batch Name: {b_name}</code></pre>\n\n📥 Extracted By : {CR}**'
-                cc2 = f'**📁 FILE ID: {str(count).zfill(3)}.\n\n📄 Title: {name1} 𝄟✮͢🦋⃟≛⃝m✮⃝oni.html \n\n<pre><code>🔖 Batch Name: {b_name}</code></pre>\n\n📥 Extracted By : {CR}**'
-                cc3 = f'**📷 IMAGE ID: {str(count).zfill(3)}.\n\n📄 Title: {name1} 𝄟✮͢🦋⃟≛⃝m✮⃝oni.png \n\n<pre><code>🔖 Batch Name: {b_name}</code></pre>\n\n📥 Extracted By : {CR}**'
+                cc = f'**🎥 VIDEO ID: {str(current_entry["index"]).zfill(3)}.\n\n📄 Title: {name1} {res} ⎳𝓸𝓿𝓮❥❤️━━╬٨ﮩSanju٨ـﮩـ Love❥.mkv\n\n<pre><code>🔖 Batch Name: {b_name}</code></pre>\n\n📥 Extracted By : {CR}**'
+                cc1 = f'**📁 FILE ID: {str(current_entry["index"]).zfill(3)}.\n\n📄 Title: {name1} 𝄟✮͢🦋⃟≛⃝m✮⃝oni.pdf \n\n<pre><code>🔖 Batch Name: {b_name}</code></pre>\n\n📥 Extracted By : {CR}**'
+                cc2 = f'**📁 FILE ID: {str(current_entry["index"]).zfill(3)}.\n\n📄 Title: {name1} 𝄟✮͢🦋⃟≛⃝m✮⃝oni.html \n\n<pre><code>🔖 Batch Name: {b_name}</code></pre>\n\n📥 Extracted By : {CR}**'
+                cc3 = f'**📷 IMAGE ID: {str(current_entry["index"]).zfill(3)}.\n\n📄 Title: {name1} 𝄟✮͢🦋⃟≛⃝m✮⃝oni.png \n\n<pre><code>🔖 Batch Name: {b_name}</code></pre>\n\n📥 Extracted By : {CR}**'
 
                 # --- 1. DIRECT DOWNLOAD FOR GOOGLE DRIVE (DYNAMIC VIDEO OR PDF) ---
                 if "drive" in url:
@@ -2882,15 +3086,10 @@ async def moni_handler(client: Client, m: Message):
                                                 if link.get("type") == expected_type:
                                                     matched_items.append(link)
 
-                                        # Compile final items (video picks by quality, PDF picks by index hint, others take first)
+                                        # Compile final items (video picks requested quality, otherwise auto-highest)
                                         final_items = []
                                         if expected_type == "video" and matched_items:
-                                            selected_video = None
-                                            for vid in matched_items:
-                                                vid_quality = vid.get("quality", "")
-                                                if numeric_res and numeric_res in vid_quality:
-                                                    selected_video = vid
-                                                    break
+                                            selected_video = choose_video_by_quality(matched_items, numeric_res)
                                             if not selected_video:
                                                 selected_video = matched_items[0]
                                             final_items.append(selected_video)
@@ -2921,7 +3120,8 @@ async def moni_handler(client: Client, m: Message):
                                                 all_download_items.append({
                                                     "title": item.get("title", name1),
                                                     "url": item_url_value,
-                                                    "type": item.get("type") or expected_type
+                                                    "type": item.get("type") or expected_type,
+                                                    "quality": item.get("quality", "")
                                                 })
                                         print(f"✅ Extracted {len(all_download_items)} matched links from JSON API")
                                 except Exception as json_err:
@@ -2950,13 +3150,16 @@ async def moni_handler(client: Client, m: Message):
                         item_url = item.get("url")
                         item_title = item.get("title", name1)
                         item_type = item.get("type", "video")
+                        item_quality = item.get("quality", "")
+                        item_index = current_entry["index"]
                         
                         # Sanitize item title (Stripping single and double quotes completely!)
                         item_name_clean = item_title.replace('"', '').replace("'", "").replace("\t", "").replace(":", "").replace("/", "").replace("+", "").replace("#", "").replace("|", "").replace("@", "").replace("*", "").replace(".", "").replace("https", "").replace("http", "").strip()
-                        item_name = f'{str(count).zfill(3)}) {item_name_clean[:60]}'
+                        item_name = f'{str(item_index).zfill(3)}) {item_name_clean[:60]}'
                         
                         # --- Rebuild Video Caption ---
-                        cc = f'**🎥 VIDEO ID: {str(count).zfill(3)}.\n\n📄 Title: {item_name_clean} {res} ⎳𝓸𝓿𝓮❥❤️━━╬٨ﮩSanju٨ـﮩـ Love❥.mkv\n\n<pre><code>🔖 Batch Name: {b_name}</code></pre>\n\n📥 Extracted By : {CR}**'
+                        effective_quality = item_quality or raw_text2 or "highest"
+                        cc = f'**🎥 VIDEO ID: {str(item_index).zfill(3)}.\n\n📄 Title: {item_name_clean} {effective_quality} ⎳𝓸𝓿𝓮❥❤️━━╬٨ﮩSanju٨ـﮩـ Love❥.mkv\n\n<pre><code>🔖 Batch Name: {b_name}</code></pre>\n\n📥 Extracted By : {CR}**'
                         
                         print(f"📥 Downloading item: {item_name} ({item_type}) from: {item_url}")
 
@@ -2981,7 +3184,6 @@ async def moni_handler(client: Client, m: Message):
                                     try: os.remove(pdf_file_path)
                                     except: pass
                             await asyncio.sleep(2)
-                            count += 1
                             continue
                         
                         # Fetch dynamic cookies from Supabase/local file
@@ -3063,7 +3265,8 @@ async def moni_handler(client: Client, m: Message):
                                 cmd = f'yt-dlp -f "{ytf}" --remux-video mp4 "{item_url}" -o "{item_name}.mp4"'
                         
                         # Run download (with dynamic 3-step robust auto-retry chain)
-                        prog = await m.reply_text(f"**Downloading Video...**\n\n📄 **Title:** `{item_name}`\n⌨ **Quality:** {raw_text2}\n\n⚡ **Bot Made By 𝄟...m...oni🩷**")
+                        display_quality = item_quality or (raw_text2 if raw_text2 and raw_text2 != "UN" else "highest available")
+                        prog = await m.reply_text(f"**Downloading Video...**\n\n📄 **Title:** `{item_name}`\n⌨ **Quality:** {display_quality}\n\n⚡ **Bot Made By 𝄟...m...oni🩷**")
                         
                         res_file = await helper.download_video(item_url, cmd, item_name)
                         
@@ -3128,11 +3331,10 @@ async def moni_handler(client: Client, m: Message):
                             
                         # Human-like natural delay of 5 seconds to avoid IP block/Rate limit
                         await asyncio.sleep(5)
-                        count += 1
 
             except Exception as e:
                 await m.reply_text(
-                    f"⌘ 𝐃𝐨𝐰𝐧𝐥𝐨𝐚𝐝𝐢𝐧𝐠 𝐈𝐧𝐭𝐞𝐫𝐮𝐩𝐭𝐞𝐝\n\n⌘ 𝐍𝐚𝐦𝐞 » {name}\n⌘ 𝐋𝐢𝐧𝐤 » `{url}`"
+                    f"⌘ 𝐃𝐨𝐰𝐧𝐥𝐨𝐚𝐝𝐢𝐧𝐠 𝐈𝐧𝐭𝐞𝐫𝐫𝐮𝐩𝐭𝐞𝐝\n\n⌘ 𝐅𝐢𝐥𝐞 𝐍𝐨 » {current_entry['index']}\n⌘ 𝐍𝐚𝐦𝐞 » {name}\n⌘ 𝐋𝐢𝐧𝐤 » `{url}`"
                 )
                 continue
 
