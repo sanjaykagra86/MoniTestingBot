@@ -1,23 +1,24 @@
-# Use Python 3.10.8 slim-bullseye as the base image
-FROM python:3.10.8-slim-bullseye
+# Latest Python
+FROM python:3.13-slim
 
-# Install system dependencies and clean up in one RUN command
 RUN apt-get update -y && apt-get upgrade -y \
-    && apt-get install -y --no-install-recommends gcc libffi-dev musl-dev ffmpeg aria2 python3-pip \
+    && apt-get install -y --no-install-recommends \
+       gcc \
+       libffi-dev \
+       ffmpeg \
+       aria2 \
+       git \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
-# Copy the application code into the container
 COPY . /app/
 WORKDIR /app/
 
-# Install Python dependencies
-RUN pip3 install --no-cache-dir --upgrade pip setuptools wheel \
-    && pip3 install --no-cache-dir --prefer-binary -r requirements.txt \
-    && pip3 install --no-cache-dir pytube yt-dlp selenium cloudscraper
+RUN pip install --no-cache-dir --upgrade pip setuptools wheel \
+    && pip install --no-cache-dir --prefer-binary -r requirements.txt \
+    && pip install --no-cache-dir pytube selenium cloudscraper \
+    && pip install --no-cache-dir -U git+https://github.com/yt-dlp/yt-dlp.git
 
-# Set environment variable for cookies file path
 ENV COOKIES_FILE_PATH="/app/youtube_cookies.txt"
 
-# Use a shell script to run multiple commands
-CMD ["sh", "-c", "gunicorn app:app & python3 main.py"]
+CMD ["sh", "-c", "yt-dlp -U || true && gunicorn app:app & python3 main.py"]
