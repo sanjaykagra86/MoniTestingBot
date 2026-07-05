@@ -6,7 +6,7 @@ import os
 # Telegram core (defaults are placeholders — replace via env vars)
 API_ID    = os.environ.get("API_ID", "25773625")
 API_HASH  = os.environ.get("API_HASH", "137dc2742789fc81191a9bf7a25ff922")
-BOT_TOKEN = os.environ.get("BOT_TOKEN", "7994749353:AAGz3aRFaVcGTofSGyS7LkyxqfMh_NUNS7Y")
+BOT_TOKEN = os.environ.get("BOT_TOKEN", "7994749353:AAGQgrQHeYvh1MU1frpUQhVMGFRKwBKtFJs")
 
 # Bot owner — hardcoded default is an EXAMPLE id, change OWNER_ID env var to your real Telegram user id.
 # The owner is super-admin: only the owner can promote / demote other admins.
