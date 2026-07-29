@@ -12,7 +12,7 @@ bot_sleeping = False
 last_auto_ping = None
 
 # Auto PING function every 10 minutes
-AUTO_PING_URL = "https://progressive-helga-sanju-txt-to-video-bot-fef318fe.koyeb.app/ping"
+AUTO_PING_URL = "https://typical-charmane-sanju-txt-to-video-bot-130edbdc.koyeb.app/health"
 PING_INTERVAL = 600
 
 def auto_ping_loop():
