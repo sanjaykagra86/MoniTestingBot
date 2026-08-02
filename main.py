@@ -419,6 +419,97 @@ def get_cookies_file_path(domain):
         
     return None
 
+
+# ==================== YOUTUBE DOWNLOAD FIX (2026) ====================
+# YouTube killed plain `web` / `ios` / `android` playback:
+#  - `ios`/`android`/`tv_simply` are skipped whenever cookies are passed
+#  - `web`/`web_safari`/`mweb`/`tv` now need a GVS PO Token or a JS runtime,
+#    otherwise yt-dlp reports "Only images are available for download"
+# The reliable path is the `android_vr` client WITHOUT cookies, with the
+# cookie-based clients kept as later fallbacks.
+
+def is_youtube_url(url: str) -> bool:
+    u = (url or "").lower()
+    return ("youtube.com" in u) or ("youtu.be" in u) or ("youtube-nocookie.com" in u)
+
+
+def cleanup_partial_files(item_name: str):
+    """Remove leftovers/partials from a failed attempt so the next try is clean."""
+    import glob
+    base = os.path.basename(item_name)
+    for pattern in (f"{base}.*", f"{base}*.part", f"{base}*.ytdl"):
+        for f in glob.glob(pattern):
+            try:
+                if os.path.isfile(f):
+                    os.remove(f)
+            except Exception:
+                pass
+
+
+# IMPORTANT: never force a desktop --user-agent on the app clients
+# (android_vr / tv_simply). A mismatched UA instantly triggers
+# "Sign in to confirm you're not a bot". UA is only used for web clients.
+YT_COMMON_ARGS = (
+    '--no-playlist --no-warnings --geo-bypass --no-check-certificates '
+    '-N 4 --retries 10 --fragment-retries 25 --retry-sleep 3'
+)
+
+YT_WEB_ARGS = (
+    YT_COMMON_ARGS +
+    ' --user-agent "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
+    '(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"'
+    ' --referer "https://www.youtube.com/"'
+)
+
+
+
+def build_youtube_cmd_chain(item_url, item_name, ytf, cookies_file=None):
+    """
+    Returns an ordered list of yt-dlp commands to try for a YouTube URL.
+    First working command wins.
+    """
+    po_token = os.environ.get("PO_TOKEN", "").strip()
+    out = f'--remux-video mp4 "{item_url}" -o "{item_name}.mp4"'
+    ck = f'--cookies "{cookies_file}"' if cookies_file and os.path.exists(cookies_file) else ''
+
+    # Fallback format ladder (mp4/avc preferred, then anything)
+    ytf_safe = ytf
+    ytf_any = "bv*+ba/b"
+
+    chain = []
+
+    # 1) android_vr WITHOUT cookies -> works on datacenter IPs, no PO token needed
+    chain.append(
+        f'yt-dlp --no-cookies --extractor-args "youtube:player_client=android_vr" '
+        f'{YT_COMMON_ARGS} -f "{ytf_safe}" {out}'
+    )
+
+    # 2) android_vr + web_safari mix, still cookieless, loosest format
+    chain.append(
+        f'yt-dlp --no-cookies --extractor-args "youtube:player_client=android_vr,tv_simply,web_embedded" '
+        f'{YT_COMMON_ARGS} -f "{ytf_any}" {out}'
+    )
+
+    # 3) With cookies (helps age/member/private videos) on cookie-capable clients
+    if ck:
+        po = f';po_token=web.gvs+{po_token}' if po_token else ''
+        chain.append(
+            f'yt-dlp {ck} --extractor-args "youtube:player_client=web_safari,mweb,tv{po}" '
+            f'{YT_WEB_ARGS} -f "{ytf_safe}" {out}'
+        )
+        chain.append(
+            f'yt-dlp {ck} --extractor-args "youtube:player_client=default{po}" '
+            f'{YT_WEB_ARGS} -f "{ytf_any}" {out}'
+        )
+
+    # 4) Last resort: plain defaults, cookieless, "best" single file
+    chain.append(f'yt-dlp --no-cookies {YT_COMMON_ARGS} -f "best" {out}')
+
+
+    return chain
+
+
+
 # Programmatic upgrade of yt-dlp to the absolute latest version on Koyeb boot
 try:
     import subprocess
@@ -3251,74 +3342,60 @@ async def moni_handler(client: Client, m: Message):
                         else:
                             # Standard Video and YouTube Video/Music
                             ytf = f"bestvideo[height<={numeric_res}]+bestaudio/best[height<={numeric_res}]/best"
-                            
-                            # Dynamic injection of PO_TOKEN from Koyeb Environment variables if available
-                            po_token = os.environ.get("PO_TOKEN", "").strip()
-                            if po_token:
-                                yt_args = f'--extractor-args "youtube:player_client=ios,android,web;po_token=web+{po_token}" --referer "https://www.youtube.com/" --user-agent "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36" --sleep-interval 5 --max-sleep-interval 10 --no-warnings --no-playlist'
-                            else:
-                                yt_args = '--extractor-args "youtube:player_client=ios,android,web" --referer "https://www.youtube.com/" --user-agent "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36" --concurrent-fragments 16 --buffer-size 16K --sleep-interval 5 --max-sleep-interval 10 --no-warnings --no-playlist'
-                            
-                            if "youtube.com" in item_url or "youtu.be" in item_url:
-                                cmd = f'yt-dlp {cookies_arg} {yt_args} -f "{ytf}" --remux-video mp4 "{item_url}" -o "{item_name}.mp4"'
+
+                            if is_youtube_url(item_url):
+                                yt_cmd_chain = build_youtube_cmd_chain(item_url, item_name, ytf, cookies_file)
+                                cmd = yt_cmd_chain[0]
                             else:
                                 cmd = f'yt-dlp -f "{ytf}" --remux-video mp4 "{item_url}" -o "{item_name}.mp4"'
+
                         
-                        # Run download (with dynamic 3-step robust auto-retry chain)
+                        # Run download (with dynamic robust auto-retry chain)
                         display_quality = item_quality or (raw_text2 if raw_text2 and raw_text2 != "UN" else "highest available")
                         prog = await m.reply_text(f"**Downloading Video...**\n\n📄 **Title:** `{item_name}`\n⌨ **Quality:** {display_quality}\n\n⚡ **Bot Made By 𝄟...m...oni🩷**")
-                        
-                        res_file = await helper.download_video(item_url, cmd, item_name)
-                        
-                        # STEP 2 RETRY: Try WITHOUT cookies if it fails! (Highly bypasses expired cookies 403 blocks)
-                        if not res_file or not os.path.exists(res_file):
-                            print("⚠️ First download attempt failed. Trying WITHOUT cookies...")
-                            cmd_no_cookies = cmd
-                            if cookies_file:
-                                cmd_no_cookies = cmd_no_cookies.replace(f'--cookies "{cookies_file}"', '')
-                            if insta_cookies_file:
-                                cmd_no_cookies = cmd_no_cookies.replace(f'--cookies "{insta_cookies_file}"', '')
-                                
-                            cookie_renamed = False
-                            if os.path.exists("youtube_cookies.txt"):
-                                try:
-                                    os.rename("youtube_cookies.txt", "youtube_cookies_backup.txt")
-                                    cookie_renamed = True
-                                except: pass
-                                
-                            res_file = await helper.download_video(item_url, cmd_no_cookies, item_name)
-                            
-                            if cookie_renamed:
-                                try:
-                                    os.rename("youtube_cookies_backup.txt", "youtube_cookies.txt")
-                                except: pass
-                                
-                        # STEP 3 RETRY: Try with format 'best' AND WITHOUT cookies! (Guarantees fallback on format mismatch)
-                        if not res_file or not os.path.exists(res_file):
-                            print("⚠️ Second attempt failed. Trying format 'best' WITHOUT cookies...")
-                            cmd_best = cmd
-                            if cookies_file:
-                                cmd_best = cmd_best.replace(f'--cookies "{cookies_file}"', '')
-                            if insta_cookies_file:
-                                cmd_best = cmd_best.replace(f'--cookies "{insta_cookies_file}"', '')
-                                
-                            # Replace format spec with 'best'
-                            cmd_best = re.sub(r'-f "[^"]+"', '-f "best"', cmd_best)
-                            cmd_best = re.sub(r"-f '[^']+'", "-f 'best'", cmd_best)
-                            
-                            cookie_renamed = False
-                            if os.path.exists("youtube_cookies.txt"):
-                                try:
-                                    os.rename("youtube_cookies.txt", "youtube_cookies_backup.txt")
-                                    cookie_renamed = True
-                                except: pass
-                                
-                            res_file = await helper.download_video(item_url, cmd_best, item_name)
-                            
-                            if cookie_renamed:
-                                try:
-                                    os.rename("youtube_cookies_backup.txt", "youtube_cookies.txt")
-                                except: pass
+
+                        if is_youtube_url(item_url):
+                            # YouTube: walk the full client fallback chain until one works
+                            res_file = None
+                            for attempt_no, yt_cmd in enumerate(yt_cmd_chain, start=1):
+                                print(f"▶️ YouTube attempt {attempt_no}/{len(yt_cmd_chain)}")
+                                cleanup_partial_files(item_name)
+                                res_file = await helper.download_video(item_url, yt_cmd, item_name)
+                                if res_file and os.path.exists(res_file):
+                                    break
+                                res_file = None
+                                await asyncio.sleep(2)
+                        else:
+                            res_file = await helper.download_video(item_url, cmd, item_name)
+
+                            # STEP 2 RETRY: Try WITHOUT cookies if it fails! (bypasses expired cookies 403 blocks)
+                            if not res_file or not os.path.exists(res_file):
+                                print("⚠️ First download attempt failed. Trying WITHOUT cookies...")
+                                cmd_no_cookies = cmd
+                                if cookies_file:
+                                    cmd_no_cookies = cmd_no_cookies.replace(f'--cookies "{cookies_file}"', '')
+                                if insta_cookies_file:
+                                    cmd_no_cookies = cmd_no_cookies.replace(f'--cookies "{insta_cookies_file}"', '')
+                                if '--no-cookies' not in cmd_no_cookies:
+                                    cmd_no_cookies = cmd_no_cookies.replace('yt-dlp ', 'yt-dlp --no-cookies ', 1)
+                                cleanup_partial_files(item_name)
+                                res_file = await helper.download_video(item_url, cmd_no_cookies, item_name)
+
+                            # STEP 3 RETRY: format 'best' AND WITHOUT cookies
+                            if not res_file or not os.path.exists(res_file):
+                                print("⚠️ Second attempt failed. Trying format 'best' WITHOUT cookies...")
+                                cmd_best = cmd
+                                if cookies_file:
+                                    cmd_best = cmd_best.replace(f'--cookies "{cookies_file}"', '')
+                                if insta_cookies_file:
+                                    cmd_best = cmd_best.replace(f'--cookies "{insta_cookies_file}"', '')
+                                cmd_best = re.sub(r'-f "[^"]+"', '-f "best"', cmd_best)
+                                cmd_best = re.sub(r"-f '[^']+'", "-f 'best'", cmd_best)
+                                if '--no-cookies' not in cmd_best:
+                                    cmd_best = cmd_best.replace('yt-dlp ', 'yt-dlp --no-cookies ', 1)
+                                cleanup_partial_files(item_name)
+                                res_file = await helper.download_video(item_url, cmd_best, item_name)
+
                         
                         filename = res_file
                         await prog.delete(True)

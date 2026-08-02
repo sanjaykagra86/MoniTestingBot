@@ -222,18 +222,24 @@ async def download_and_send_video(url, name, chat_id, bot, log_channel_id, accep
             pass
 
 async def download_video(url, cmd, name):
-    # Only add --cookies if file exists AND cmd does not already have one.
-    # Only add aria2c if available; otherwise yt-dlp uses its native downloader.
+    # Only add --cookies if file exists AND cmd does not already have one AND
+    # the caller did not explicitly request a cookieless run (--no-cookies).
+    # NOTE: passing cookies makes yt-dlp SKIP the android_vr / tv_simply YouTube
+    # clients, which are currently the only ones that reliably return formats.
     extra = " -R 25 --fragment-retries 25"
-    if "--cookies" not in cmd and os.path.exists("youtube_cookies.txt"):
+    is_yt = any(d in (url or "") for d in ("youtube.com", "youtu.be", "youtube-nocookie.com"))
+    if ("--cookies" not in cmd and "--no-cookies" not in cmd
+            and os.path.exists("youtube_cookies.txt")):
         extra += ' --cookies youtube_cookies.txt'
-    if "--external-downloader" not in cmd:
+    # aria2c breaks YouTube DASH fragment downloads more often than it helps
+    if "--external-downloader" not in cmd and not is_yt:
         try:
             import shutil as _sh
             if _sh.which("aria2c"):
                 extra += ' --external-downloader aria2c --downloader-args "aria2c: -x 1 -s 1 -j 16 -k 1M --max-tries=10 --retry-wait=2 --connect-timeout=30 --timeout=60"'
         except Exception:
             pass
+
     download_cmd = f'{cmd}{extra}'
     global failed_counter
     print(download_cmd)
