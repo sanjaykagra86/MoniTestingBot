@@ -504,7 +504,7 @@ else:
 # correct UA per player client; a mismatched UA is itself a bot signal.
 YT_COMMON_ARGS = (
     '--no-playlist --no-warnings --geo-bypass --no-check-certificates '
-    '-N 4 --retries 10 --fragment-retries 25 --retry-sleep 3 '
+    '-N 2 --retries 10 --fragment-retries 25 --retry-sleep 3 '
     '--extractor-retries 5 --sleep-requests 1'
 )
 
@@ -549,48 +549,50 @@ def build_youtube_cmd_chain(item_url, item_name, ytf, cookies_file=None):
         extra.append(f"po_token=web.gvs+{po_token}")
     extra_str = (";" + ";".join(extra)) if extra else ""
 
-    # accept formats whose PO token could not be fetched (better than nothing)
-    missing_pot = ";formats=missing_pot"
-
     base = f'{EJS_ARGS} {POT_ARGS} {PROXY_ARGS}'
 
     chain = []
 
     if ck:
-        # 1) THE fix: cookies + JS solver + PO token, yt-dlp default clients
+        # Current yt-dlp recommendation (July 2026): mweb + provider-generated
+        # per-video GVS PO token. Do not combine clients in one extraction;
+        # one downgraded response can otherwise hide the working formats.
         chain.append(
             f'yt-dlp {ck} {base} '
-            f'--extractor-args "youtube:player_client=default,web_safari{extra_str}" '
+            f'--extractor-args "youtube:player_client=mweb{extra_str}" '
             f'{YT_WEB_ARGS} -f "{ytf_safe}" {out}'
         )
-        # 2) same, loosest ladder
+        # Same authenticated mweb response, but allow any available quality.
         chain.append(
             f'yt-dlp {ck} {base} '
-            f'--extractor-args "youtube:player_client=default,web_safari{extra_str}" '
+            f'--extractor-args "youtube:player_client=mweb{extra_str}" '
             f'{YT_WEB_ARGS} -f "{ytf_any}" {out}'
         )
-        # 3) tv / embedded clients (age or member gated content)
+        # web_safari can expose HLS streams that currently need no GVS token.
         chain.append(
             f'yt-dlp {ck} {base} '
-            f'--extractor-args "youtube:player_client=tv,tv_embedded,web_embedded{missing_pot}{extra_str}" '
+            f'--extractor-args "youtube:player_client=web_safari{extra_str}" '
             f'{YT_WEB_ARGS} -f "{ytf_any}" {out}'
         )
-        # 4) mobile web + web, accepting POT-less formats
+        # TV works with account cookies; keep it isolated from web clients.
         chain.append(
             f'yt-dlp {ck} {base} '
-            f'--extractor-args "youtube:player_client=mweb,web{missing_pot}{extra_str}" '
+            f'--extractor-args "youtube:player_client=tv{extra_str}" '
             f'{YT_WEB_ARGS} -f "{ytf_any}" {out}'
         )
 
-    # 5) cookieless app clients (dead / rate-limited cookies)
+    # Cookieless fallbacks for expired/rate-limited account cookies.
     chain.append(
         f'yt-dlp --no-cookies {base} '
-        f'--extractor-args "youtube:player_client=android_vr,tv_simply{missing_pot}" '
+        f'--extractor-args "youtube:player_client=mweb" '
         f'{YT_COMMON_ARGS} -f "{ytf_any}" {out}'
     )
-    # 6) cookieless defaults
-    chain.append(f'yt-dlp --no-cookies {base} {YT_COMMON_ARGS} -f "{ytf_any}" {out}')
-    # 7) last resort: single progressive stream
+    chain.append(
+        f'yt-dlp --no-cookies {base} '
+        f'--extractor-args "youtube:player_client=android_vr" '
+        f'{YT_COMMON_ARGS} -f "{ytf_any}" {out}'
+    )
+    # Last resort: single progressive stream.
     if ck:
         chain.append(f'yt-dlp {ck} {base} {YT_WEB_ARGS} -f "best" {out}')
     chain.append(f'yt-dlp --no-cookies {base} {YT_COMMON_ARGS} -f "best" {out}')

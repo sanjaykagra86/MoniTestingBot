@@ -270,8 +270,13 @@ async def download_video(url, cmd, name):
     global failed_counter
     print(download_cmd)
     logging.info(download_cmd)
-    k = subprocess.run(download_cmd, shell=True)
-    if "visionias" in cmd and k.returncode != 0 and failed_counter <= 10:
+    # Never block Pyrogram's asyncio loop while yt-dlp is extracting/downloading.
+    # A blocking subprocess made Telegram ping/network tasks stop and Koyeb then
+    # reported the bot process as exit 255 during long YouTube extractions.
+    process = await asyncio.create_subprocess_shell(download_cmd)
+    returncode = await process.wait()
+    logging.info("Downloader exited with code %s", returncode)
+    if "visionias" in cmd and returncode != 0 and failed_counter <= 10:
         failed_counter += 1
         await asyncio.sleep(5)
         await download_video(url, cmd, name)

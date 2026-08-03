@@ -45,13 +45,15 @@ RUN pip install --upgrade pip setuptools wheel \
     && pip install --no-cache-dir -U git+https://github.com/yt-dlp/yt-dlp.git \
     && pip install --no-cache-dir -U bgutil-ytdlp-pot-provider
 
-# Pre-download the challenge solver components so the first download is fast
-RUN (yt-dlp --remote-components ejs:github --simulate "https://www.youtube.com/watch?v=BaW_jenozKc" \
-     || yt-dlp --remote-components ejs:npm --simulate "https://www.youtube.com/watch?v=BaW_jenozKc" \
-     || true)
+# Cache the EJS solver library at image-build time. Runtime downloads from
+# GitHub can stall/fail on a fresh Koyeb instance and contributed to exit 255.
+RUN mkdir -p /root/.cache/yt-dlp-ejs/0.8.0 \
+    && curl -fL --retry 5 --retry-delay 2 \
+       https://github.com/yt-dlp/ejs/releases/download/0.8.0/yt.solver.lib.min.js \
+       -o /root/.cache/yt-dlp-ejs/0.8.0/yt.solver.lib.min.js
 
 ENV COOKIES_FILE_PATH="/app/youtube_cookies.txt"
 ENV POT_PORT=4416
 
 # PO token server must be up before the bot starts downloading
-CMD ["sh", "-c", "yt-dlp -U || true; node /opt/bgutil/server/build/main.js --port ${POT_PORT:-4416} & gunicorn app:app & python3 main.py"]
+CMD ["sh", "-c", "node /opt/bgutil/server/build/main.js --port ${POT_PORT:-4416} & gunicorn app:app & exec python3 main.py"]
