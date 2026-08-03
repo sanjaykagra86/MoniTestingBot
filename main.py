@@ -420,13 +420,16 @@ def get_cookies_file_path(domain):
     return None
 
 
-# ==================== YOUTUBE DOWNLOAD FIX (2026) ====================
-# YouTube killed plain `web` / `ios` / `android` playback:
-#  - `ios`/`android`/`tv_simply` are skipped whenever cookies are passed
-#  - `web`/`web_safari`/`mweb`/`tv` now need a GVS PO Token or a JS runtime,
-#    otherwise yt-dlp reports "Only images are available for download"
-# The reliable path is the `android_vr` client WITHOUT cookies, with the
-# cookie-based clients kept as later fallbacks.
+# ==================== YOUTUBE DOWNLOAD ENGINE (Aug 2026) ====================
+# Root cause of "Requested format is not available" / "Only images available":
+#   yt-dlp >= 2026.06 needs an EXTERNAL JS runtime (EJS challenge solver) to
+#   solve YouTube's `n`/`sig` challenges. Without it every adaptive format is
+#   silently dropped, so only storyboards remain -> "format is not available".
+# Root cause of "Sign in to confirm you're not a bot":
+#   cookieless app clients (android_vr/tv_simply) are hard-blocked on
+#   datacenter IPs (Render / Koyeb / Heroku / Fly / any VPS).
+# Fix = cookies + EJS solver (+ optional PO token provider) FIRST,
+#       cookieless app clients only as a late fallback.
 
 def is_youtube_url(url: str) -> bool:
     u = (url or "").lower()
@@ -446,12 +449,61 @@ def cleanup_partial_files(item_name: str):
                 pass
 
 
+def _bootstrap_js_runtime() -> str:
+    """
+    Guarantee a JS runtime for yt-dlp's YouTube challenge solver.
+    1. use system deno / node if present
+    2. otherwise download a portable Deno binary into ./.runtime (works on
+       Render, Koyeb, Heroku, Fly, Railway, any VPS - no root needed)
+    Returns the --remote-components value to use ('' if nothing worked).
+    """
+    import shutil, platform, tarfile, zipfile, urllib.request, stat
+
+    if shutil.which("deno"):
+        return "ejs:github"
+    if shutil.which("node") or shutil.which("nodejs"):
+        return "ejs:npm"
+
+    try:
+        rt_dir = os.path.abspath(".runtime")
+        os.makedirs(rt_dir, exist_ok=True)
+        deno_bin = os.path.join(rt_dir, "deno")
+        if not os.path.exists(deno_bin):
+            arch = platform.machine().lower()
+            target = ("aarch64-unknown-linux-gnu"
+                      if arch in ("aarch64", "arm64") else "x86_64-unknown-linux-gnu")
+            url = f"https://github.com/denoland/deno/releases/latest/download/deno-{target}.zip"
+            zpath = os.path.join(rt_dir, "deno.zip")
+            print(f"Downloading portable Deno runtime for {target} ...")
+            urllib.request.urlretrieve(url, zpath)
+            with zipfile.ZipFile(zpath) as z:
+                z.extractall(rt_dir)
+            os.remove(zpath)
+            os.chmod(deno_bin, os.stat(deno_bin).st_mode | stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH)
+        os.environ["PATH"] = rt_dir + os.pathsep + os.environ.get("PATH", "")
+        if shutil.which("deno"):
+            print("Portable Deno runtime ready.")
+            return "ejs:github"
+    except Exception as e:
+        print(f"Could not bootstrap a JS runtime: {e}")
+    return ""
+
+
+_EJS_COMPONENTS = _bootstrap_js_runtime()
+EJS_ARGS = f'--remote-components {_EJS_COMPONENTS}' if _EJS_COMPONENTS else ''
+if _EJS_COMPONENTS:
+    print(f"YouTube JS challenge solver enabled via --remote-components {_EJS_COMPONENTS}")
+else:
+    print("WARNING: no node/deno runtime available - YouTube nsig challenges will fail.")
+
+
 # IMPORTANT: never force a desktop --user-agent on the app clients
 # (android_vr / tv_simply). A mismatched UA instantly triggers
 # "Sign in to confirm you're not a bot". UA is only used for web clients.
 YT_COMMON_ARGS = (
     '--no-playlist --no-warnings --geo-bypass --no-check-certificates '
-    '-N 4 --retries 10 --fragment-retries 25 --retry-sleep 3'
+    '-N 4 --retries 10 --fragment-retries 25 --retry-sleep 3 '
+    '--extractor-retries 5 --sleep-requests 1'
 )
 
 YT_WEB_ARGS = (
@@ -462,51 +514,78 @@ YT_WEB_ARGS = (
 )
 
 
-
 def build_youtube_cmd_chain(item_url, item_name, ytf, cookies_file=None):
     """
-    Returns an ordered list of yt-dlp commands to try for a YouTube URL.
-    First working command wins.
+    Ordered list of yt-dlp commands to try for a YouTube URL.
+    First one that produces a file wins. Works on any host.
     """
     po_token = os.environ.get("PO_TOKEN", "").strip()
+    visitor_data = os.environ.get("YT_VISITOR_DATA", "").strip()
+    pot_base = os.environ.get("POT_PROVIDER_URL", "").strip()  # bgutil provider, optional
+
     out = f'--remux-video mp4 "{item_url}" -o "{item_name}.mp4"'
     ck = f'--cookies "{cookies_file}"' if cookies_file and os.path.exists(cookies_file) else ''
 
-    # Fallback format ladder (mp4/avc preferred, then anything)
     ytf_safe = ytf
     ytf_any = "bv*+ba/b"
 
+    extra = []
+    if visitor_data:
+        extra.append(f"visitor_data={visitor_data}")
+    if po_token:
+        extra.append(f"po_token=web.gvs+{po_token}")
+    extra_str = (";" + ";".join(extra)) if extra else ""
+
+    # accept formats whose PO token could not be fetched (better than nothing)
+    missing_pot = ";formats=missing_pot"
+
     chain = []
 
-    # 1) android_vr WITHOUT cookies -> works on datacenter IPs, no PO token needed
-    chain.append(
-        f'yt-dlp --no-cookies --extractor-args "youtube:player_client=android_vr" '
-        f'{YT_COMMON_ARGS} -f "{ytf_safe}" {out}'
-    )
-
-    # 2) android_vr + web_safari mix, still cookieless, loosest format
-    chain.append(
-        f'yt-dlp --no-cookies --extractor-args "youtube:player_client=android_vr,tv_simply,web_embedded" '
-        f'{YT_COMMON_ARGS} -f "{ytf_any}" {out}'
-    )
-
-    # 3) With cookies (helps age/member/private videos) on cookie-capable clients
     if ck:
-        po = f';po_token=web.gvs+{po_token}' if po_token else ''
+        # 1) cookies + EJS solver, yt-dlp default clients -> the actual fix
+        chain.append(f'yt-dlp {ck} {EJS_ARGS} {YT_WEB_ARGS} -f "{ytf_safe}" {out}')
+        # 2) same, loosest format ladder
+        chain.append(f'yt-dlp {ck} {EJS_ARGS} {YT_WEB_ARGS} -f "{ytf_any}" {out}')
+        # 3) explicit web clients + accept formats missing a PO token
         chain.append(
-            f'yt-dlp {ck} --extractor-args "youtube:player_client=web_safari,mweb,tv{po}" '
-            f'{YT_WEB_ARGS} -f "{ytf_safe}" {out}'
+            f'yt-dlp {ck} {EJS_ARGS} '
+            f'--extractor-args "youtube:player_client=web_safari,mweb,tv{missing_pot}{extra_str}" '
+            f'{YT_WEB_ARGS} -f "{ytf_any}" {out}'
         )
+        # 4) tv / embedded clients (age or member gated content)
         chain.append(
-            f'yt-dlp {ck} --extractor-args "youtube:player_client=default{po}" '
+            f'yt-dlp {ck} {EJS_ARGS} '
+            f'--extractor-args "youtube:player_client=tv,tv_embedded,web_embedded{missing_pot}{extra_str}" '
             f'{YT_WEB_ARGS} -f "{ytf_any}" {out}'
         )
 
-    # 4) Last resort: plain defaults, cookieless, "best" single file
-    chain.append(f'yt-dlp --no-cookies {YT_COMMON_ARGS} -f "best" {out}')
+    # 5) cookieless app clients (residential IPs / dead cookies)
+    chain.append(
+        f'yt-dlp --no-cookies {EJS_ARGS} '
+        f'--extractor-args "youtube:player_client=android_vr,tv_simply{missing_pot}" '
+        f'{YT_COMMON_ARGS} -f "{ytf_any}" {out}'
+    )
+    # 6) cookieless defaults + EJS
+    chain.append(f'yt-dlp --no-cookies {EJS_ARGS} {YT_COMMON_ARGS} -f "{ytf_any}" {out}')
+    # 7) last resort: single progressive stream
+    if ck:
+        chain.append(f'yt-dlp {ck} {EJS_ARGS} {YT_WEB_ARGS} -f "best" {out}')
+    chain.append(f'yt-dlp --no-cookies {EJS_ARGS} {YT_COMMON_ARGS} -f "best" {out}')
 
+    # optional external PO token provider (bgutil) -> strongest, try first
+    if pot_base and ck:
+        chain.insert(0,
+            f'yt-dlp {ck} {EJS_ARGS} '
+            f'--extractor-args "youtubepot-bgutilhttp:base_url={pot_base}" '
+            f'{YT_WEB_ARGS} -f "{ytf_safe}" {out}')
 
-    return chain
+    seen, final = set(), []
+    for c in chain:
+        c = " ".join(c.split())
+        if c not in seen:
+            seen.add(c)
+            final.append(c)
+    return final
 
 
 

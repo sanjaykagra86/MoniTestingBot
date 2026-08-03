@@ -231,6 +231,19 @@ async def download_video(url, cmd, name):
     if ("--cookies" not in cmd and "--no-cookies" not in cmd
             and os.path.exists("youtube_cookies.txt")):
         extra += ' --cookies youtube_cookies.txt'
+    # YouTube (2026): yt-dlp needs an external JS runtime to solve the n/sig
+    # challenge, otherwise every adaptive format is dropped and the download
+    # dies with "Requested format is not available". Auto-inject the solver
+    # for ANY youtube command that forgot it.
+    if is_yt and "--remote-components" not in cmd:
+        try:
+            import shutil as _sh2
+            if _sh2.which("deno"):
+                extra += " --remote-components ejs:github"
+            elif _sh2.which("node") or _sh2.which("nodejs"):
+                extra += " --remote-components ejs:npm"
+        except Exception:
+            pass
     # aria2c breaks YouTube DASH fragment downloads more often than it helps
     if "--external-downloader" not in cmd and not is_yt:
         try:
@@ -239,6 +252,7 @@ async def download_video(url, cmd, name):
                 extra += ' --external-downloader aria2c --downloader-args "aria2c: -x 1 -s 1 -j 16 -k 1M --max-tries=10 --retry-wait=2 --connect-timeout=30 --timeout=60"'
         except Exception:
             pass
+
 
     download_cmd = f'{cmd}{extra}'
     global failed_counter
