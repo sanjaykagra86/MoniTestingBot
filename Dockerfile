@@ -56,4 +56,4 @@ ENV COOKIES_FILE_PATH="/app/youtube_cookies.txt"
 ENV POT_PORT=4416
 
 # PO token server must be up before the bot starts downloading
-CMD ["sh", "-c", "node /opt/bgutil/server/build/main.js --port ${POT_PORT:-4416} & gunicorn app:app & exec python3 main.py"]
+CMD ["sh", "-c", "node /opt/bgutil/server/build/main.js --port ${POT_PORT:-4416} & gunicorn --timeout 300 --workers 1 --threads 2 app:app & exec python3 main.py"]

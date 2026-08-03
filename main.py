@@ -388,35 +388,61 @@ def normalize_thumbnail(input_path, output_path="thumb.jpg"):
 
 def get_cookies_file_path(domain):
     """
-    Retrieves cookies for the given domain from Supabase.
-    Saves them to a default file if available, otherwise falls back to local.
+    Cookies resolution order:
+      1. the repo file (youtube_cookies.txt / instagram_cookies.txt) - this is
+         the source of truth, nothing else has to be configured;
+      2. Supabase, ONLY if the repo file is missing or the DB copy is a valid,
+         non-empty Netscape cookie jar. The DB copy is written to a separate
+         file so a bad DB row can never destroy the working repo cookies.
     """
     import os
+
+    file_map = {
+        "youtube.com": "youtube_cookies.txt",
+        "instagram.com": "instagram_cookies.txt",
+    }
+    default_filename = file_map.get(domain)
+    if not default_filename:
+        return None
+
+    def _valid(path):
+        try:
+            if not os.path.exists(path) or os.path.getsize(path) < 50:
+                return False
+            with open(path, "r", encoding="utf-8", errors="ignore") as f:
+                return any(
+                    line.strip() and not line.startswith("#") and "\t" in line
+                    for line in f
+                )
+        except Exception:
+            return False
+
+    # 1) local repo cookies win
+    if _valid(default_filename):
+        print(f"Using local cookies file for {domain}: {default_filename}")
+        return default_filename
+
+    # 2) Supabase fallback
     try:
         import db
         cookies_text = db.read_cookie_data(domain)
     except Exception as e:
         print(f"Error reading cookies from DB: {e}")
         cookies_text = None
-        
-    file_map = {
-        "youtube.com": "youtube_cookies.txt",
-        "instagram.com": "instagram_cookies.txt"
-    }
-    default_filename = file_map.get(domain)
-    
+
     if cookies_text:
+        db_filename = default_filename.replace(".txt", "_db.txt")
         try:
-            with open(default_filename, "w") as f:
-                f.write(cookies_text)
-            print(f"Loaded cookies from Supabase for {domain}")
-            return default_filename
+            with open(db_filename, "w", encoding="utf-8") as f:
+                f.write(convert_to_netscape_if_json(cookies_text))
+            if _valid(db_filename):
+                print(f"Loaded cookies from Supabase for {domain}")
+                return db_filename
+            print(f"Supabase cookies for {domain} are not a valid cookie jar - ignoring")
         except Exception as e:
             print(f"Failed to write Supabase cookies: {e}")
-            
-    if default_filename and os.path.exists(default_filename):
-        return default_filename
-        
+
+    print(f"No usable cookies for {domain} - continuing cookieless")
     return None
 
 
@@ -504,7 +530,8 @@ else:
 # correct UA per player client; a mismatched UA is itself a bot signal.
 YT_COMMON_ARGS = (
     '--no-playlist --no-warnings --geo-bypass --no-check-certificates '
-    '-N 2 --retries 10 --fragment-retries 25 --retry-sleep 3 '
+    '--force-overwrites '
+    '-N 1 --retries 10 --fragment-retries 25 --retry-sleep 3 '
     '--extractor-retries 5 --sleep-requests 1'
 )
 
@@ -539,8 +566,11 @@ def build_youtube_cmd_chain(item_url, item_name, ytf, cookies_file=None):
     ck = f'--cookies "{cookies_file}"' if cookies_file and os.path.exists(cookies_file) else ''
 
     # never hard-fail on an unavailable quality - always ladder down
-    ytf_safe = f'{ytf}/bv*+ba/b/best' if ytf and ytf not in ("bv*+ba/b", "best") else 'bv*+ba/b/best'
-    ytf_any = "bv*+ba/b/best"
+    # Flexible fallback ladder - prevents "Requested format is not available"
+    # and keeps memory low by preferring a single progressive stream first.
+    _FALLBACK = "b[height<=360]/bv*[height<=360]+ba/b[height<=720]/bv*+ba/best"
+    ytf_safe = f'{ytf}/{_FALLBACK}' if ytf and ytf not in ("bv*+ba/b", "best") else _FALLBACK
+    ytf_any = _FALLBACK
 
     extra = []
     if visitor_data:
@@ -553,46 +583,58 @@ def build_youtube_cmd_chain(item_url, item_name, ytf, cookies_file=None):
 
     chain = []
 
+    # ------------------------------------------------------------------
+    # VERIFIED (Aug 2026, real download tests against the failing log URL):
+    #   * web / web_safari / tv / mweb return ZERO playable formats for many
+    #     videos now ("Requested format is not available" / "DRM protected").
+    #   * The ANDROID client still returns a working progressive stream, but
+    #     ONLY when cookies are NOT sent (SAPISID-signed android requests are
+    #     rejected -> "Failed to extract any player response").
+    #   * Passing several clients in ONE extraction merges their formats, so a
+    #     single command survives any one client being downgraded.
+    # Therefore the cookieless multi-client attempt goes FIRST.
+    # ------------------------------------------------------------------
+    MULTI_NOCK = "default,android,ios,mweb,tv"
+    MULTI_CK = "mweb,tv,web_safari"
+
+    # 1) cookieless multi-client - the combination proven to work on Koyeb
+    chain.append(
+        f'yt-dlp --no-cookies {base} '
+        f'--extractor-args "youtube:player_client={MULTI_NOCK}" '
+        f'{YT_COMMON_ARGS} -f "{ytf_safe}" {out}'
+    )
+    chain.append(
+        f'yt-dlp --no-cookies {base} '
+        f'--extractor-args "youtube:player_client={MULTI_NOCK}" '
+        f'{YT_COMMON_ARGS} -f "{ytf_any}" {out}'
+    )
+    # 2) android alone (cleanest response, no cookies allowed here)
+    chain.append(
+        f'yt-dlp --no-cookies {base} '
+        f'--extractor-args "youtube:player_client=android" '
+        f'{YT_COMMON_ARGS} -f "{ytf_any}" {out}'
+    )
+
+    # 3) cookies for age-restricted / members-only videos.
+    #    NEVER send cookies to android/ios - it breaks the extraction.
     if ck:
-        # Current yt-dlp recommendation (July 2026): mweb + provider-generated
-        # per-video GVS PO token. Do not combine clients in one extraction;
-        # one downgraded response can otherwise hide the working formats.
         chain.append(
             f'yt-dlp {ck} {base} '
-            f'--extractor-args "youtube:player_client=mweb{extra_str}" '
+            f'--extractor-args "youtube:player_client={MULTI_CK}{extra_str}" '
             f'{YT_WEB_ARGS} -f "{ytf_safe}" {out}'
         )
-        # Same authenticated mweb response, but allow any available quality.
         chain.append(
             f'yt-dlp {ck} {base} '
-            f'--extractor-args "youtube:player_client=mweb{extra_str}" '
-            f'{YT_WEB_ARGS} -f "{ytf_any}" {out}'
-        )
-        # web_safari can expose HLS streams that currently need no GVS token.
-        chain.append(
-            f'yt-dlp {ck} {base} '
-            f'--extractor-args "youtube:player_client=web_safari{extra_str}" '
-            f'{YT_WEB_ARGS} -f "{ytf_any}" {out}'
-        )
-        # TV works with account cookies; keep it isolated from web clients.
-        chain.append(
-            f'yt-dlp {ck} {base} '
-            f'--extractor-args "youtube:player_client=tv{extra_str}" '
+            f'--extractor-args "youtube:player_client={MULTI_CK}{extra_str}" '
             f'{YT_WEB_ARGS} -f "{ytf_any}" {out}'
         )
 
-    # Cookieless fallbacks for expired/rate-limited account cookies.
+    # 4) Last resort: whatever single stream exists.
     chain.append(
         f'yt-dlp --no-cookies {base} '
-        f'--extractor-args "youtube:player_client=mweb" '
-        f'{YT_COMMON_ARGS} -f "{ytf_any}" {out}'
+        f'--extractor-args "youtube:player_client=android,ios,tv" '
+        f'{YT_COMMON_ARGS} -f "best" {out}'
     )
-    chain.append(
-        f'yt-dlp --no-cookies {base} '
-        f'--extractor-args "youtube:player_client=android_vr" '
-        f'{YT_COMMON_ARGS} -f "{ytf_any}" {out}'
-    )
-    # Last resort: single progressive stream.
     if ck:
         chain.append(f'yt-dlp {ck} {base} {YT_WEB_ARGS} -f "best" {out}')
     chain.append(f'yt-dlp --no-cookies {base} {YT_COMMON_ARGS} -f "best" {out}')
