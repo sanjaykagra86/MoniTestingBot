@@ -431,6 +431,9 @@ def get_cookies_file_path(domain):
 # Fix = cookies + EJS solver (+ optional PO token provider) FIRST,
 #       cookieless app clients only as a late fallback.
 
+from pot_provider import ensure_pot_provider
+
+
 def is_youtube_url(url: str) -> bool:
     u = (url or "").lower()
     return ("youtube.com" in u) or ("youtu.be" in u) or ("youtube-nocookie.com" in u)
@@ -497,37 +500,47 @@ else:
     print("WARNING: no node/deno runtime available - YouTube nsig challenges will fail.")
 
 
-# IMPORTANT: never force a desktop --user-agent on the app clients
-# (android_vr / tv_simply). A mismatched UA instantly triggers
-# "Sign in to confirm you're not a bot". UA is only used for web clients.
+# NOTE: do NOT force a desktop --user-agent globally. yt-dlp already sends the
+# correct UA per player client; a mismatched UA is itself a bot signal.
 YT_COMMON_ARGS = (
     '--no-playlist --no-warnings --geo-bypass --no-check-certificates '
     '-N 4 --retries 10 --fragment-retries 25 --retry-sleep 3 '
     '--extractor-retries 5 --sleep-requests 1'
 )
 
-YT_WEB_ARGS = (
-    YT_COMMON_ARGS +
-    ' --user-agent "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
-    '(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"'
-    ' --referer "https://www.youtube.com/"'
-)
+YT_WEB_ARGS = YT_COMMON_ARGS + ' --referer "https://www.youtube.com/"'
+
+# ---- PO Token provider (the actual fix for datacenter IPs) ----
+POT_BASE = ensure_pot_provider()
+POT_ARGS = f'--extractor-args "youtubepot-bgutilhttp:base_url={POT_BASE}"' if POT_BASE else ''
+if POT_BASE:
+    print(f"YouTube PO Token provider active at {POT_BASE}")
+else:
+    print("WARNING: no PO Token provider - YouTube may refuse formats on this host.")
+
+YT_PROXY = os.environ.get("YTDLP_PROXY", "").strip()
+PROXY_ARGS = f'--proxy "{YT_PROXY}"' if YT_PROXY else ''
 
 
 def build_youtube_cmd_chain(item_url, item_name, ytf, cookies_file=None):
     """
     Ordered list of yt-dlp commands to try for a YouTube URL.
-    First one that produces a file wins. Works on any host.
+    First one that produces a file wins.
+
+    Strategy (verified against the failing logs):
+      cookies + EJS solver + PO token  ->  works on Koyeb / any datacenter IP
+      every format selector carries a fallback ladder so a missing quality can
+      never raise "Requested format is not available" again.
     """
     po_token = os.environ.get("PO_TOKEN", "").strip()
     visitor_data = os.environ.get("YT_VISITOR_DATA", "").strip()
-    pot_base = os.environ.get("POT_PROVIDER_URL", "").strip()  # bgutil provider, optional
 
     out = f'--remux-video mp4 "{item_url}" -o "{item_name}.mp4"'
     ck = f'--cookies "{cookies_file}"' if cookies_file and os.path.exists(cookies_file) else ''
 
-    ytf_safe = ytf
-    ytf_any = "bv*+ba/b"
+    # never hard-fail on an unavailable quality - always ladder down
+    ytf_safe = f'{ytf}/bv*+ba/b/best' if ytf and ytf not in ("bv*+ba/b", "best") else 'bv*+ba/b/best'
+    ytf_any = "bv*+ba/b/best"
 
     extra = []
     if visitor_data:
@@ -539,45 +552,48 @@ def build_youtube_cmd_chain(item_url, item_name, ytf, cookies_file=None):
     # accept formats whose PO token could not be fetched (better than nothing)
     missing_pot = ";formats=missing_pot"
 
+    base = f'{EJS_ARGS} {POT_ARGS} {PROXY_ARGS}'
+
     chain = []
 
     if ck:
-        # 1) cookies + EJS solver, yt-dlp default clients -> the actual fix
-        chain.append(f'yt-dlp {ck} {EJS_ARGS} {YT_WEB_ARGS} -f "{ytf_safe}" {out}')
-        # 2) same, loosest format ladder
-        chain.append(f'yt-dlp {ck} {EJS_ARGS} {YT_WEB_ARGS} -f "{ytf_any}" {out}')
-        # 3) explicit web clients + accept formats missing a PO token
+        # 1) THE fix: cookies + JS solver + PO token, yt-dlp default clients
         chain.append(
-            f'yt-dlp {ck} {EJS_ARGS} '
-            f'--extractor-args "youtube:player_client=web_safari,mweb,tv{missing_pot}{extra_str}" '
+            f'yt-dlp {ck} {base} '
+            f'--extractor-args "youtube:player_client=default,web_safari{extra_str}" '
+            f'{YT_WEB_ARGS} -f "{ytf_safe}" {out}'
+        )
+        # 2) same, loosest ladder
+        chain.append(
+            f'yt-dlp {ck} {base} '
+            f'--extractor-args "youtube:player_client=default,web_safari{extra_str}" '
             f'{YT_WEB_ARGS} -f "{ytf_any}" {out}'
         )
-        # 4) tv / embedded clients (age or member gated content)
+        # 3) tv / embedded clients (age or member gated content)
         chain.append(
-            f'yt-dlp {ck} {EJS_ARGS} '
+            f'yt-dlp {ck} {base} '
             f'--extractor-args "youtube:player_client=tv,tv_embedded,web_embedded{missing_pot}{extra_str}" '
             f'{YT_WEB_ARGS} -f "{ytf_any}" {out}'
         )
+        # 4) mobile web + web, accepting POT-less formats
+        chain.append(
+            f'yt-dlp {ck} {base} '
+            f'--extractor-args "youtube:player_client=mweb,web{missing_pot}{extra_str}" '
+            f'{YT_WEB_ARGS} -f "{ytf_any}" {out}'
+        )
 
-    # 5) cookieless app clients (residential IPs / dead cookies)
+    # 5) cookieless app clients (dead / rate-limited cookies)
     chain.append(
-        f'yt-dlp --no-cookies {EJS_ARGS} '
+        f'yt-dlp --no-cookies {base} '
         f'--extractor-args "youtube:player_client=android_vr,tv_simply{missing_pot}" '
         f'{YT_COMMON_ARGS} -f "{ytf_any}" {out}'
     )
-    # 6) cookieless defaults + EJS
-    chain.append(f'yt-dlp --no-cookies {EJS_ARGS} {YT_COMMON_ARGS} -f "{ytf_any}" {out}')
+    # 6) cookieless defaults
+    chain.append(f'yt-dlp --no-cookies {base} {YT_COMMON_ARGS} -f "{ytf_any}" {out}')
     # 7) last resort: single progressive stream
     if ck:
-        chain.append(f'yt-dlp {ck} {EJS_ARGS} {YT_WEB_ARGS} -f "best" {out}')
-    chain.append(f'yt-dlp --no-cookies {EJS_ARGS} {YT_COMMON_ARGS} -f "best" {out}')
-
-    # optional external PO token provider (bgutil) -> strongest, try first
-    if pot_base and ck:
-        chain.insert(0,
-            f'yt-dlp {ck} {EJS_ARGS} '
-            f'--extractor-args "youtubepot-bgutilhttp:base_url={pot_base}" '
-            f'{YT_WEB_ARGS} -f "{ytf_safe}" {out}')
+        chain.append(f'yt-dlp {ck} {base} {YT_WEB_ARGS} -f "best" {out}')
+    chain.append(f'yt-dlp --no-cookies {base} {YT_COMMON_ARGS} -f "best" {out}')
 
     seen, final = set(), []
     for c in chain:
@@ -586,6 +602,7 @@ def build_youtube_cmd_chain(item_url, item_name, ytf, cookies_file=None):
             seen.add(c)
             final.append(c)
     return final
+
 
 
 

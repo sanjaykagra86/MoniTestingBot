@@ -235,6 +235,18 @@ async def download_video(url, cmd, name):
     # challenge, otherwise every adaptive format is dropped and the download
     # dies with "Requested format is not available". Auto-inject the solver
     # for ANY youtube command that forgot it.
+    # PO Token provider: without it YouTube returns zero formats on datacenter
+    # IPs ("Requested format is not available") or demands a bot check.
+    if is_yt and "youtubepot-bgutilhttp" not in cmd:
+        try:
+            from pot_provider import ensure_pot_provider
+            _pot = ensure_pot_provider()
+            if _pot:
+                extra += f' --extractor-args "youtubepot-bgutilhttp:base_url={_pot}"'
+        except Exception as _e:
+            logging.warning(f"POT provider unavailable: {_e}")
+    if is_yt and "--proxy" not in cmd and os.environ.get("YTDLP_PROXY", "").strip():
+        extra += f' --proxy "{os.environ["YTDLP_PROXY"].strip()}"'
     if is_yt and "--remote-components" not in cmd:
         try:
             import shutil as _sh2

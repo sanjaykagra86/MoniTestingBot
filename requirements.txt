@@ -52,3 +52,5 @@ supabase>=2.9.0
 realtime>=2.0.5
 websockets>=13.1
 Pillow
+
+bgutil-ytdlp-pot-provider
