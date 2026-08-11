@@ -486,12 +486,20 @@ def _bootstrap_js_runtime() -> str:
        Render, Koyeb, Heroku, Fly, Railway, any VPS - no root needed)
     Returns the --remote-components value to use ('' if nothing worked).
     """
-    import shutil, platform, tarfile, zipfile, urllib.request, stat
+    import shutil, platform, tarfile, zipfile, urllib.request, stat, subprocess
 
-    if shutil.which("deno"):
+    def _works(binary):
+        try:
+            return subprocess.run([binary, "--version"], stdout=subprocess.DEVNULL,
+                                  stderr=subprocess.DEVNULL, timeout=20).returncode == 0
+        except Exception:
+            return False
+
+    if shutil.which("deno") and _works("deno"):
         return "ejs:github"
-    if shutil.which("node") or shutil.which("nodejs"):
-        return "ejs:npm"
+    for n in ("node", "nodejs"):
+        if shutil.which(n) and _works(n):
+            return "ejs:npm"
 
     try:
         rt_dir = os.path.abspath(".runtime")
@@ -530,9 +538,12 @@ else:
 # correct UA per player client; a mismatched UA is itself a bot signal.
 YT_COMMON_ARGS = (
     '--no-playlist --no-warnings --geo-bypass --no-check-certificates '
-    '--force-overwrites '
-    '-N 1 --retries 10 --fragment-retries 25 --retry-sleep 3 '
-    '--extractor-retries 5 --sleep-requests 1'
+    '--force-overwrites --no-part '
+    '-N 1 --retries 15 --fragment-retries 25 --retry-sleep 5 '
+    '--extractor-retries 5 --sleep-requests 1 '
+    # googlevideo returns HTTP 403 mid-transfer on datacenter IPs when the
+    # whole file is pulled in one request. Chunked ranges make it retryable.
+    '--http-chunk-size 10M'
 )
 
 YT_WEB_ARGS = YT_COMMON_ARGS + ' --referer "https://www.youtube.com/"'
@@ -662,17 +673,18 @@ except Exception as e:
 # ---------------------------------------------------------
 
 
+# Credentials MUST be resolved before the Client is constructed.
+API_ID    = os.environ.get("API_ID", "25773625")
+API_HASH  = os.environ.get("API_HASH", "137dc2742789fc81191a9bf7a25ff922")
+BOT_TOKEN = os.environ.get("BOT_TOKEN", "7622803010:AAGTSmy5ItzGMn7p9Py5Fm5osYp93q-mbTk")
+
 # Initialize the bot
 bot = Client(
     "bot",
-    api_id=API_ID,
+    api_id=int(API_ID),
     api_hash=API_HASH,
     bot_token=BOT_TOKEN
 )
-
-API_ID    = os.environ.get("API_ID", "25773625")
-API_HASH  = os.environ.get("API_HASH", "137dc2742789fc81191a9bf7a25ff922")
-BOT_TOKEN = os.environ.get("BOT_TOKEN", "7622803010:AAGTSmy5ItzGMn7p9Py5Fm5osYp93q-mbTk") 
 
 # Define aiohttp routes
 routes = web.RouteTableDef()
@@ -3498,12 +3510,19 @@ async def moni_handler(client: Client, m: Message):
                             # YouTube: walk the full client fallback chain until one works
                             res_file = None
                             for attempt_no, yt_cmd in enumerate(yt_cmd_chain, start=1):
-                                print(f"▶️ YouTube attempt {attempt_no}/{len(yt_cmd_chain)}")
-                                cleanup_partial_files(item_name)
-                                res_file = await helper.download_video(item_url, yt_cmd, item_name)
-                                if res_file and os.path.exists(res_file):
+                                # Each command gets 2 tries: googlevideo throws a
+                                # transient 403 on the first hit quite often and the
+                                # very same command succeeds on the immediate retry.
+                                for try_no in (1, 2):
+                                    print(f"▶️ YouTube attempt {attempt_no}/{len(yt_cmd_chain)} (try {try_no}/2)")
+                                    cleanup_partial_files(item_name)
+                                    res_file = await helper.download_video(item_url, yt_cmd, item_name)
+                                    if res_file and os.path.exists(res_file):
+                                        break
+                                    res_file = None
+                                    await asyncio.sleep(3)
+                                if res_file:
                                     break
-                                res_file = None
                                 await asyncio.sleep(2)
                         else:
                             res_file = await helper.download_video(item_url, cmd, item_name)

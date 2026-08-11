@@ -23,9 +23,22 @@ RUN curl -fsSL "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-l
     && rm /tmp/node.tar.xz \
     && node --version && npm --version
 
-# Deno (preferred solver runtime, used with --remote-components ejs:github)
-ENV DENO_INSTALL=/usr/local
-RUN curl -fsSL https://deno.land/install.sh | sh -s -- -y --no-modify-path || true
+# Deno (preferred solver runtime, used with --remote-components ejs:github).
+# Installed from the release zip - install.sh silently no-ops on some builders,
+# which left the image WITHOUT a JS runtime and every YouTube download failed
+# with "Requested format is not available".
+RUN set -eux; \
+    arch="$(uname -m)"; \
+    case "$arch" in \
+      aarch64|arm64) target=aarch64-unknown-linux-gnu ;; \
+      *) target=x86_64-unknown-linux-gnu ;; \
+    esac; \
+    curl -fsSL --retry 5 --retry-delay 2 \
+      "https://github.com/denoland/deno/releases/latest/download/deno-${target}.zip" -o /tmp/deno.zip; \
+    unzip -o /tmp/deno.zip -d /usr/local/bin; \
+    rm /tmp/deno.zip; \
+    chmod +x /usr/local/bin/deno; \
+    deno --version
 ENV PATH="/usr/local/bin:${PATH}"
 
 # ---- bgutil PO Token provider server (fixes "Sign in to confirm you're not a
@@ -47,13 +60,21 @@ RUN pip install --upgrade pip setuptools wheel \
 
 # Cache the EJS solver library at image-build time. Runtime downloads from
 # GitHub can stall/fail on a fresh Koyeb instance and contributed to exit 255.
-RUN mkdir -p /root/.cache/yt-dlp-ejs/0.8.0 \
-    && curl -fL --retry 5 --retry-delay 2 \
-       https://github.com/yt-dlp/ejs/releases/download/0.8.0/yt.solver.lib.min.js \
-       -o /root/.cache/yt-dlp-ejs/0.8.0/yt.solver.lib.min.js
+# The version is resolved from the LATEST ejs release instead of a hardcoded
+# 0.8.0, otherwise yt-dlp ignores the cache and re-downloads at runtime.
+RUN set -eux; \
+    ver="$(curl -fsSL https://api.github.com/repos/yt-dlp/ejs/releases/latest \
+           | grep -m1 '"tag_name"' | cut -d'"' -f4)"; \
+    mkdir -p "/root/.cache/yt-dlp-ejs/${ver}"; \
+    curl -fL --retry 5 --retry-delay 2 \
+      "https://github.com/yt-dlp/ejs/releases/download/${ver}/yt.solver.lib.min.js" \
+      -o "/root/.cache/yt-dlp-ejs/${ver}/yt.solver.lib.min.js"; \
+    test -s "/root/.cache/yt-dlp-ejs/${ver}/yt.solver.lib.min.js"
 
 ENV COOKIES_FILE_PATH="/app/youtube_cookies.txt"
 ENV POT_PORT=4416
 
 # PO token server must be up before the bot starts downloading
+RUN node --version && deno --version && yt-dlp --version
+
 CMD ["sh", "-c", "node /opt/bgutil/server/build/main.js --port ${POT_PORT:-4416} & gunicorn --timeout 300 --workers 1 --threads 2 app:app & exec python3 main.py"]
