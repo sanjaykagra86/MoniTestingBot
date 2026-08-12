@@ -44,8 +44,6 @@ fpdf==1.7.2
 PyMuPDF
 selenium
 playwright
-undetected-chromedriver
-webdriver-manager
 pyjwt
 aria2
 httpx

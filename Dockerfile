@@ -6,6 +6,8 @@ RUN apt-get update -y && apt-get install -y --no-install-recommends \
     build-essential \
     python3-dev \
     libffi-dev \
+    chromium \
+    chromium-driver \
     ffmpeg \
     aria2 \
     git \
@@ -72,9 +74,11 @@ RUN set -eux; \
     test -s "/root/.cache/yt-dlp-ejs/${ver}/yt.solver.lib.min.js"
 
 ENV COOKIES_FILE_PATH="/app/youtube_cookies.txt"
+ENV CHROME_BIN="/usr/bin/chromium"
+ENV CHROMEDRIVER_PATH="/usr/bin/chromedriver"
 ENV POT_PORT=4416
 
 # PO token server must be up before the bot starts downloading
-RUN node --version && deno --version && yt-dlp --version
+RUN node --version && deno --version && chromium --version && chromedriver --version && yt-dlp --version
 
 CMD ["sh", "-c", "node /opt/bgutil/server/build/main.js --port ${POT_PORT:-4416} & gunicorn --timeout 300 --workers 1 --threads 2 app:app & exec python3 main.py"]

@@ -37,8 +37,6 @@ from websockets import connect
 from playwright.async_api import async_playwright
 from selenium import webdriver
 from selenium.webdriver.chrome.service import Service
-from webdriver_manager.chrome import ChromeDriverManager
-import undetected_chromedriver as uc
 from pyrogram import Client, filters
 from pyrogram.enums import ChatType
 from pyrogram.types import Message
@@ -1245,12 +1243,13 @@ async def scrape_with_playwright(url):
 async def scrape_with_selenium(url):
     try:
         options = webdriver.ChromeOptions()
-        options.binary_location = "/usr/bin/google-chrome-stable"  # Linux
-        options.add_argument("--headless")
+        options.binary_location = os.environ.get("CHROME_BIN", "/usr/bin/chromium")
+        options.add_argument("--headless=new")
         options.add_argument("--no-sandbox")
         options.add_argument("--disable-dev-shm-usage")
 
-        driver = uc.Chrome(service=Service(ChromeDriverManager().install()), options=options)
+        chrome_driver = os.environ.get("CHROMEDRIVER_PATH", "/usr/bin/chromedriver")
+        driver = webdriver.Chrome(service=Service(chrome_driver), options=options)
         driver.get(url)
         await asyncio.sleep(5)  # ⏳ Wait for page load
 
