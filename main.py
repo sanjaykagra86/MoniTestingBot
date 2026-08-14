@@ -463,6 +463,104 @@ def is_youtube_url(url: str) -> bool:
     return ("youtube.com" in u) or ("youtu.be" in u) or ("youtube-nocookie.com" in u)
 
 
+def extract_youtube_id(url: str):
+    """Return the 11-char YouTube video id from any YouTube URL form."""
+    u = url or ""
+    patterns = [
+        r"(?:v=|/v/|/embed/|/shorts/|/live/|youtu\.be/)([A-Za-z0-9_-]{11})",
+        r"([A-Za-z0-9_-]{11})",
+    ]
+    for pat in patterns:
+        mm = re.search(pat, u)
+        if mm:
+            return mm.group(1)
+    return None
+
+
+def get_youtube_thumbnail(url: str, out_path: str = "yt_thumb.jpg"):
+    """
+    Download the best available YouTube thumbnail for a video URL.
+    Returns the local file path, or None when nothing could be fetched.
+    """
+    vid = extract_youtube_id(url)
+    if not vid:
+        return None
+    candidates = [
+        f"https://i.ytimg.com/vi/{vid}/maxresdefault.jpg",
+        f"https://i.ytimg.com/vi/{vid}/sddefault.jpg",
+        f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg",
+        f"https://i.ytimg.com/vi/{vid}/mqdefault.jpg",
+        f"https://i.ytimg.com/vi/{vid}/default.jpg",
+    ]
+    headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"}
+    for turl in candidates:
+        try:
+            r = requests.get(turl, headers=headers, timeout=20)
+            if r.status_code == 200 and len(r.content) > 2000:
+                with open(out_path, "wb") as f:
+                    f.write(r.content)
+                return out_path
+        except Exception:
+            continue
+    return None
+
+
+async def send_youtube_fallback(bot, m, item_url, item_name_clean, item_index,
+                                quality_text, b_name, credit, fallback_thumb=None):
+    """
+    YouTube download failed -> still deliver a proper response to the user.
+
+    Sends the YouTube thumbnail as a photo with exactly the same caption layout
+    as a normal video response, except the title is a clickable hyperlink to the
+    original YouTube URL. The item still counts as delivered so the batch
+    numbering stays continuous (1, 2, 3 ...).
+    Returns True when something was sent.
+    """
+    safe_title = (item_name_clean or "Video").replace("<", "").replace(">", "")
+    cc_fb = (
+        f'**🎥 VIDEO ID: {str(item_index).zfill(3)}.\n\n'
+        f'📄 Title: <a href="{item_url}">{safe_title}</a> {quality_text} '
+        f'⎳𝓸𝓿𝓮❥❤️━━╬٨ﮩSanju٨ـﮩـ Love❥.mkv\n\n'
+        f'<pre><code>🔖 Batch Name: {b_name}</code></pre>\n\n'
+        f'📥 Extracted By : {credit}**'
+    )
+
+    thumb_path = None
+    try:
+        thumb_path = get_youtube_thumbnail(item_url, f"ytfb_{item_index}.jpg")
+    except Exception as e:
+        print(f"⚠️ YouTube thumbnail fetch failed: {e}")
+
+    try:
+        if thumb_path and os.path.exists(thumb_path):
+            await bot.send_photo(chat_id=m.chat.id, photo=thumb_path, caption=cc_fb)
+        elif fallback_thumb and fallback_thumb != "no" and os.path.exists(fallback_thumb):
+            await bot.send_photo(chat_id=m.chat.id, photo=fallback_thumb, caption=cc_fb)
+        else:
+            await bot.send_message(chat_id=m.chat.id, text=cc_fb, disable_web_page_preview=False)
+        return True
+    except FloodWait as e:
+        try:
+            await asyncio.sleep(int(getattr(e, "value", 5)) + 2)
+            await bot.send_message(chat_id=m.chat.id, text=cc_fb)
+            return True
+        except Exception:
+            return False
+    except Exception as e:
+        print(f"⚠️ YouTube fallback send failed: {e}")
+        try:
+            await bot.send_message(chat_id=m.chat.id, text=cc_fb)
+            return True
+        except Exception:
+            return False
+    finally:
+        if thumb_path and os.path.exists(thumb_path):
+            try:
+                os.remove(thumb_path)
+            except Exception:
+                pass
+
+
 def cleanup_partial_files(item_name: str):
     """Remove leftovers/partials from a failed attempt so the next try is clean."""
     import glob
@@ -543,6 +641,10 @@ YT_COMMON_ARGS = (
     # whole file is pulled in one request. Chunked ranges make it retryable.
     '--http-chunk-size 10M'
 )
+
+# Max seconds to keep retrying ONE YouTube video before giving up and
+# sending the thumbnail fallback response (keeps big batches moving).
+YT_MAX_SECONDS_PER_VIDEO = int(os.environ.get("YT_MAX_SECONDS_PER_VIDEO", "420"))
 
 YT_WEB_ARGS = YT_COMMON_ARGS + ' --referer "https://www.youtube.com/"'
 
@@ -3505,65 +3607,91 @@ async def moni_handler(client: Client, m: Message):
                         display_quality = item_quality or (raw_text2 if raw_text2 and raw_text2 != "UN" else "highest available")
                         prog = await m.reply_text(f"**Downloading Video...**\n\n📄 **Title:** `{item_name}`\n⌨ **Quality:** {display_quality}\n\n⚡ **Bot Made By 𝄟...m...oni🩷**")
 
-                        if is_youtube_url(item_url):
-                            # YouTube: walk the full client fallback chain until one works
-                            res_file = None
-                            for attempt_no, yt_cmd in enumerate(yt_cmd_chain, start=1):
-                                # Each command gets 2 tries: googlevideo throws a
-                                # transient 403 on the first hit quite often and the
-                                # very same command succeeds on the immediate retry.
-                                for try_no in (1, 2):
-                                    print(f"▶️ YouTube attempt {attempt_no}/{len(yt_cmd_chain)} (try {try_no}/2)")
-                                    cleanup_partial_files(item_name)
-                                    res_file = await helper.download_video(item_url, yt_cmd, item_name)
-                                    if res_file and os.path.exists(res_file):
+                        res_file = None
+                        is_yt_item = is_youtube_url(item_url)
+                        try:
+                            if is_yt_item:
+                                # YouTube: walk the client fallback chain until one works.
+                                # Hard time budget so one dead link can never stall the batch.
+                                import time as _time
+                                yt_deadline = _time.monotonic() + YT_MAX_SECONDS_PER_VIDEO
+                                for attempt_no, yt_cmd in enumerate(yt_cmd_chain, start=1):
+                                    if _time.monotonic() > yt_deadline:
+                                        print("⏱️ YouTube time budget exhausted - moving on.")
                                         break
-                                    res_file = None
-                                    await asyncio.sleep(3)
-                                if res_file:
-                                    break
-                                await asyncio.sleep(2)
-                        else:
-                            res_file = await helper.download_video(item_url, cmd, item_name)
+                                    # Each command gets 2 tries: googlevideo throws a
+                                    # transient 403 on the first hit quite often and the
+                                    # very same command succeeds on the immediate retry.
+                                    for try_no in (1, 2):
+                                        print(f"▶️ YouTube attempt {attempt_no}/{len(yt_cmd_chain)} (try {try_no}/2)")
+                                        cleanup_partial_files(item_name)
+                                        res_file = await helper.download_video(item_url, yt_cmd, item_name)
+                                        if res_file and os.path.exists(res_file):
+                                            break
+                                        res_file = None
+                                        if _time.monotonic() > yt_deadline:
+                                            break
+                                        await asyncio.sleep(3)
+                                    if res_file:
+                                        break
+                                    await asyncio.sleep(2)
+                            else:
+                                res_file = await helper.download_video(item_url, cmd, item_name)
 
-                            # STEP 2 RETRY: Try WITHOUT cookies if it fails! (bypasses expired cookies 403 blocks)
-                            if not res_file or not os.path.exists(res_file):
-                                print("⚠️ First download attempt failed. Trying WITHOUT cookies...")
-                                cmd_no_cookies = cmd
-                                if cookies_file:
-                                    cmd_no_cookies = cmd_no_cookies.replace(f'--cookies "{cookies_file}"', '')
-                                if insta_cookies_file:
-                                    cmd_no_cookies = cmd_no_cookies.replace(f'--cookies "{insta_cookies_file}"', '')
-                                if '--no-cookies' not in cmd_no_cookies:
-                                    cmd_no_cookies = cmd_no_cookies.replace('yt-dlp ', 'yt-dlp --no-cookies ', 1)
-                                cleanup_partial_files(item_name)
-                                res_file = await helper.download_video(item_url, cmd_no_cookies, item_name)
+                                # STEP 2 RETRY: Try WITHOUT cookies if it fails! (bypasses expired cookies 403 blocks)
+                                if not res_file or not os.path.exists(res_file):
+                                    print("⚠️ First download attempt failed. Trying WITHOUT cookies...")
+                                    cmd_no_cookies = cmd
+                                    if cookies_file:
+                                        cmd_no_cookies = cmd_no_cookies.replace(f'--cookies "{cookies_file}"', '')
+                                    if insta_cookies_file:
+                                        cmd_no_cookies = cmd_no_cookies.replace(f'--cookies "{insta_cookies_file}"', '')
+                                    if '--no-cookies' not in cmd_no_cookies:
+                                        cmd_no_cookies = cmd_no_cookies.replace('yt-dlp ', 'yt-dlp --no-cookies ', 1)
+                                    cleanup_partial_files(item_name)
+                                    res_file = await helper.download_video(item_url, cmd_no_cookies, item_name)
 
-                            # STEP 3 RETRY: format 'best' AND WITHOUT cookies
-                            if not res_file or not os.path.exists(res_file):
-                                print("⚠️ Second attempt failed. Trying format 'best' WITHOUT cookies...")
-                                cmd_best = cmd
-                                if cookies_file:
-                                    cmd_best = cmd_best.replace(f'--cookies "{cookies_file}"', '')
-                                if insta_cookies_file:
-                                    cmd_best = cmd_best.replace(f'--cookies "{insta_cookies_file}"', '')
-                                cmd_best = re.sub(r'-f "[^"]+"', '-f "best"', cmd_best)
-                                cmd_best = re.sub(r"-f '[^']+'", "-f 'best'", cmd_best)
-                                if '--no-cookies' not in cmd_best:
-                                    cmd_best = cmd_best.replace('yt-dlp ', 'yt-dlp --no-cookies ', 1)
-                                cleanup_partial_files(item_name)
-                                res_file = await helper.download_video(item_url, cmd_best, item_name)
+                                # STEP 3 RETRY: format 'best' AND WITHOUT cookies
+                                if not res_file or not os.path.exists(res_file):
+                                    print("⚠️ Second attempt failed. Trying format 'best' WITHOUT cookies...")
+                                    cmd_best = cmd
+                                    if cookies_file:
+                                        cmd_best = cmd_best.replace(f'--cookies "{cookies_file}"', '')
+                                    if insta_cookies_file:
+                                        cmd_best = cmd_best.replace(f'--cookies "{insta_cookies_file}"', '')
+                                    cmd_best = re.sub(r'-f "[^"]+"', '-f "best"', cmd_best)
+                                    cmd_best = re.sub(r"-f '[^']+'", "-f 'best'", cmd_best)
+                                    if '--no-cookies' not in cmd_best:
+                                        cmd_best = cmd_best.replace('yt-dlp ', 'yt-dlp --no-cookies ', 1)
+                                    cleanup_partial_files(item_name)
+                                    res_file = await helper.download_video(item_url, cmd_best, item_name)
+                        except Exception as dl_err:
+                            # A crash inside the downloader must never kill the batch.
+                            print(f"⚠️ Download error for {item_name}: {dl_err}")
+                            res_file = None
 
-                        
                         filename = res_file
-                        await prog.delete(True)
-                        
+                        try:
+                            await prog.delete(True)
+                        except Exception:
+                            pass
+
                         # Upload if download succeeded
                         if filename and os.path.exists(filename):
                             await helper.send_vid(bot, m, cc, filename, thumb, item_name, prog)
+                        elif is_yt_item:
+                            # YouTube failed -> send thumbnail + hyperlinked title instead,
+                            # so the user always gets a response and numbering stays 1,2,3...
+                            cleanup_partial_files(item_name)
+                            sent = await send_youtube_fallback(
+                                bot, m, item_url, item_name_clean, item_index,
+                                effective_quality, b_name, CR, thumb
+                            )
+                            if not sent:
+                                await m.reply_text(f"❌ **Failed to download video:** {item_name}")
                         else:
                             await m.reply_text(f"❌ **Failed to download video:** {item_name}\n\nPossible reasons:\n- Bad link or restricted video\n- Server IP blocked by YouTube")
-                            
+
                         # Human-like natural delay of 5 seconds to avoid IP block/Rate limit
                         await asyncio.sleep(5)
 
